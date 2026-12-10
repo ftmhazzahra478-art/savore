@@ -1,0 +1,2557 @@
+﻿@model List<Savoré.Models.Table>
+
+@{
+    ViewData["Title"] = "Beranda Kasir";
+    Layout = null;
+    var activeOrders = ViewBag.ActiveOrders as List<Savoré.Models.Order> ?? new();
+}
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Kasir — Savoré</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+
+    <div class="dashboard">
+
+        <!-- SIDEBAR -->
+        <aside class="sidebar">
+            <div class="sidebar-brand">
+                <div class="brand-icon">S</div>
+                <div>
+                    <div class="brand-name">Savoré</div>
+                    <div class="brand-role">Kasir</div>
+                </div>
+            </div>
+            <nav class="sidebar-nav">
+                <a href="/Kasir/Index" class="nav-link active">🏠 Beranda</a>
+            </nav>
+            <div class="sidebar-bottom">
+                <form asp-controller="Dashboard" asp-action="Logout" method="post">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn-logout">↩ Keluar</button>
+                </form>
+            </div>
+        </aside>
+
+        <!-- MAIN -->
+        <main class="main">
+
+            <!-- TOPBAR -->
+            <div class="topbar">
+                <div>
+                    <h1 class="page-title">Beranda Kasir</h1>
+                    <p class="page-sub" id="lastUpdate">Memuat...</p>
+                </div>
+                <div class="topbar-right">
+                    <div class="auto-refresh-badge">🔄 Pembaruan otomatis 15 detik</div>
+                    <button class="btn-takeaway" onclick="openTakeAway()">🥡 Take Away</button>
+                </div>
+            </div>
+
+            @if (TempData["Message"] != null)
+            {
+                <div class="alert alert-success">✅ @TempData["Message"]</div>
+            }
+            @if (TempData["Error"] != null)
+            {
+                <div class="alert alert-danger">❌ @TempData["Error"]</div>
+            }
+
+            <!-- STATS -->
+            <div class="stats-grid">
+                <div class="stat-card orange">
+                    <div class="stat-icon">⏳</div>
+                    <div class="stat-num">@activeOrders.Count(o => o.Status == "Pending")</div>
+                    <div class="stat-label">Menunggu</div>
+                </div>
+                <div class="stat-card blue">
+                    <div class="stat-icon">👨‍🍳</div>
+                    <div class="stat-num">@activeOrders.Count(o => o.Status == "Diproses")</div>
+                    <div class="stat-label">Diproses</div>
+                </div>
+                <div class="stat-card green">
+                    <div class="stat-icon">✅</div>
+                    <div class="stat-num">@activeOrders.Count(o => o.Status == "Siap")</div>
+                    <div class="stat-label">Siap Bayar</div>
+                </div>
+                <div class="stat-card slate">
+                    <div class="stat-icon">🍽️</div>
+                    <div class="stat-num">@Model.Count(t => t.IsOccupied)</div>
+                    <div class="stat-label">Meja Terisi</div>
+                </div>
+            </div>
+
+            <!-- MEJA -->
+            <div class="section-header">
+                <h2 class="section-title">Denah Meja</h2>
+                <div class="legend">
+                    <span class="leg"><span class="dot dot-empty"></span>Kosong</span>
+                    <span class="leg"><span class="dot dot-pending"></span>Menunggu</span>
+                    <span class="leg"><span class="dot dot-processing"></span>Dimasak</span>
+                    <span class="leg"><span class="dot dot-ready"></span>Siap Bayar</span>
+                </div>
+            </div>
+
+            <div class="table-grid">
+                @foreach (var table in Model)
+                {
+                    var ordersAtTable = activeOrders.Where(o => o.TableNumber == table.Number).ToList();
+                    var hasReady = ordersAtTable.Any(o => o.Status == "Siap");
+                    var hasProcessing = ordersAtTable.Any(o => o.Status == "Diproses");
+                    var hasPending = ordersAtTable.Any(o => o.Status == "Pending");
+                    var hasAnyOrder = ordersAtTable.Any();
+
+                    var tableClass = hasReady ? "table-card ready"
+                    : hasProcessing ? "table-card processing"
+                    : hasPending ? "table-card pending"
+                    : table.IsOccupied ? "table-card occupied"
+                    : "table-card empty";
+
+                    var statusLabel = hasReady ? "Siap Bayar"
+                    : hasProcessing ? "Dimasak"
+                    : hasPending ? "Menunggu"
+                    : table.IsOccupied ? "Terisi"
+                    : "Kosong";
+
+                    var isClickable = hasAnyOrder || table.IsOccupied;
+
+                    <div class="@tableClass @(isClickable ? "clickable" : "")"
+                         onclick="@(isClickable ? $"openMejaModal({table.Number})" : "")">
+                        <div class="tc-num">@table.Number</div>
+                        <div class="tc-icon">🍽️</div>
+                        <div class="tc-status">@statusLabel</div>
+                        @if (hasAnyOrder)
+                        {
+                            var total = ordersAtTable.Sum(o => o.OrderItems.Sum(oi => oi.Jumlah * oi.HargaSatuan));
+                            <div class="tc-total">Rp @total.ToString("N0")</div>
+                        }
+                    </div>
+                }
+            </div>
+
+            <!-- TAKE AWAY HARI INI -->
+            <div class="section-header" style="margin-top:36px;">
+                <h2 class="section-title">🥡 Take Away Hari Ini</h2>
+                <span id="taCountBadge" class="auto-refresh-badge">0 order</span>
+            </div>
+            <div id="taListContainer">
+                <div style="text-align:center;padding:24px;color:#94a3b8;font-size:0.85rem;">Memuat data take away...</div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- ===== MODAL DETAIL MEJA ===== -->
+    <div class="modal-overlay" id="modalMeja">
+        <div class="modal-box" style="width:600px;">
+            <div class="modal-header">
+                <div class="modal-header-left">
+                    <div class="modal-header-icon">🍽️</div>
+                    <span id="modalMejaTitle">Detail Meja</span>
+                </div>
+                <button class="modal-close" onclick="closeModal('modalMeja')">✕</button>
+            </div>
+            <div id="modalMejaBody" class="modal-body">
+                <div class="loading-state"><div class="spinner"></div> Memuat data...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== MODAL CASH (meja) ===== -->
+    <div class="modal-overlay" id="modalCash">
+        <div class="modal-box" style="width:460px;">
+            <div class="modal-header">
+                <div class="modal-header-left">
+                    <div class="modal-header-icon">💵</div>
+                    <span>Pembayaran Cash</span>
+                </div>
+                <button class="modal-close" onclick="closeModal('modalCash')">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="pay-total-display">
+                    <div class="pay-total-label">Total Tagihan</div>
+                    <div class="pay-total-amount" id="cashTotalDisplay">Rp 0</div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Uang Diterima</label>
+                    <div class="cash-input-row">
+                        <input type="number" id="cashInput" class="form-input" placeholder="Masukkan nominal..." oninput="hitungKembalian()" />
+                        <button class="btn-clear" onclick="clearCash()">✕</button>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Nominal Cepat</label>
+                    <div class="quick-grid" id="quickCashGrid"></div>
+                </div>
+                <div class="kembalian-box" id="kembalianBox">
+                    <span class="kembalian-label">Kembalian</span>
+                    <span class="kembalian-amount" id="kembalianAmount">—</span>
+                </div>
+                <div class="modal-actions">
+                    <button class="btn-secondary" onclick="closeModal('modalCash')">Batal</button>
+                    <button class="btn-primary" id="btnKonfirmasiCash" onclick="konfirmasiCash()" disabled>✅ Konfirmasi</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== MODAL DEBIT (meja) ===== -->
+    <div class="modal-overlay" id="modalDebit">
+        <div class="modal-box" style="width:440px;">
+            <div class="modal-header">
+                <div class="modal-header-left">
+                    <div class="modal-header-icon">💳</div>
+                    <span>Pembayaran Debit</span>
+                </div>
+                <button class="modal-close" onclick="closeModal('modalDebit')">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="pay-total-display">
+                    <div class="pay-total-label">Total Tagihan</div>
+                    <div class="pay-total-amount" id="debitTotalDisplay">Rp 0</div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Pilih Bank</label>
+                    <div class="bank-grid">
+                        <button type="button" class="bank-btn" onclick="pilihBank('BCA')">🔵 BCA</button>
+                        <button type="button" class="bank-btn" onclick="pilihBank('BNI')">🟠 BNI</button>
+                        <button type="button" class="bank-btn" onclick="pilihBank('BRI')">🔵 BRI</button>
+                        <button type="button" class="bank-btn" onclick="pilihBank('Mandiri')">🟡 Mandiri</button>
+                        <button type="button" class="bank-btn" onclick="pilihBank('CIMB')">🔴 CIMB</button>
+                        <button type="button" class="bank-btn" onclick="pilihBank('Lainnya')">💳 Lainnya</button>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">4 Digit Terakhir Kartu</label>
+                    <div class="card-row">
+                        <span class="card-dots">•••• •••• ••••</span>
+                        <input type="text" id="cardLastDigits" class="card-input" maxlength="4" placeholder="0000"
+                               oninput="this.value=this.value.replace(/\D/g,'')" />
+                    </div>
+                </div>
+                <div class="modal-actions">
+                    <button class="btn-secondary" onclick="closeModal('modalDebit')">Batal</button>
+                    <button class="btn-primary" onclick="konfirmasiDebit()">✅ Konfirmasi</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== MODAL TAKE AWAY ORDER ===== -->
+    <div class="modal-overlay" id="modalTakeAway">
+        <div class="modal-box modal-box-takeaway" style="width:860px;">
+            <div class="modal-header" style="flex-shrink:0;">
+                <div class="modal-header-left">
+                    <div class="modal-header-icon">🥡</div>
+                    <span>Order Take Away</span>
+                </div>
+                <button class="modal-close" onclick="closeModal('modalTakeAway')">✕</button>
+            </div>
+            <div class="modal-body-takeaway">
+                <div class="ta-layout">
+                    <!-- KIRI: nama + menu -->
+                    <div class="ta-left">
+                        <!-- Nama customer — tidak ikut scroll -->
+                        <div class="ta-left-header">
+                            <label class="form-label">Nama Customer</label>
+                            <input type="text" id="taNamaCustomer" class="form-input"
+                                   placeholder="Masukkan nama customer..."
+                                   oninput="clearTaNamaErr()" />
+                            <div class="ta-inline-err" id="taInlineErr"></div>
+                        </div>
+                        <!-- Filter kategori + search — tidak ikut scroll -->
+                        <div class="ta-filter-bar">
+                            <button class="ta-cat-btn active" onclick="filterTaKat(event,'semua')">🍱 Semua</button>
+                            <button class="ta-cat-btn" onclick="filterTaKat(event,'Makanan')">🍽️ Makanan</button>
+                            <button class="ta-cat-btn" onclick="filterTaKat(event,'Minuman')">🥤 Minuman</button>
+                            <input type="text" id="taMenuSearch" class="form-input" placeholder="Cari menu..." oninput="filterMenu()" style="flex:1;min-width:120px;padding:7px 12px;font-size:0.83rem;" />
+                        </div>
+                        <!-- Menu list — HANYA INI YANG SCROLL -->
+                        <div id="taMenuList" class="ta-menu-list">
+                            <div class="loading-state"><div class="spinner"></div> Memuat menu...</div>
+                        </div>
+                    </div>
+                    <!-- KANAN: keranjang -->
+                    <div class="ta-right">
+                        <!-- Header keranjang — tidak ikut scroll -->
+                        <div class="ta-right-header">
+                            <div class="form-label">Keranjang</div>
+                        </div>
+                        <!-- Isi keranjang — HANYA INI YANG SCROLL -->
+                        <div id="taKeranjang" class="ta-keranjang">
+                            <div class="ta-empty">Belum ada item dipilih</div>
+                        </div>
+                        <!-- Footer total + tombol — tidak ikut scroll, selalu kelihatan -->
+                        <div class="ta-right-footer">
+                            <div class="ta-total-box">
+                                <span>Total</span>
+                                <span id="taTotalDisplay" class="ta-total-num">Rp 0</span>
+                            </div>
+                            <div class="modal-actions" style="margin-top:12px;">
+                                <button class="btn-secondary" onclick="closeModal('modalTakeAway')">Batal</button>
+                                <button class="btn-primary" onclick="proseedTaBayar()">Lanjut Bayar →</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== MODAL BAYAR TAKE AWAY ===== -->
+    <div class="modal-overlay" id="modalTaBayar">
+        <div class="modal-box" style="width:460px;">
+            <div class="modal-header">
+                <div class="modal-header-left">
+                    <div class="modal-header-icon">💰</div>
+                    <span>Pembayaran Take Away</span>
+                </div>
+                <button class="modal-close" onclick="closeModal('modalTaBayar')">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="pay-total-display">
+                    <div class="pay-total-label">Total Tagihan</div>
+                    <div class="pay-total-amount" id="taBayarTotalDisplay">Rp 0</div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Metode Pembayaran</label>
+                    <div style="display:flex;gap:10px;">
+                        <button type="button" class="pay-btn cash" id="btnTaMetodeCash" onclick="pilihMetodeTA('Cash')" style="flex:1;">💵 Cash</button>
+                        <button type="button" class="pay-btn debit" id="btnTaMetodeDebit" onclick="pilihMetodeTA('Debit')" style="flex:1;">💳 Debit</button>
+                    </div>
+                </div>
+                <!-- Cash section -->
+                <div id="taCashSection" style="display:none;">
+                    <div class="form-group">
+                        <label class="form-label">Uang Diterima</label>
+                        <div class="cash-input-row">
+                            <input type="number" id="taCashInput" class="form-input" placeholder="Masukkan nominal..." oninput="hitungKembalianTA()" />
+                            <button class="btn-clear" onclick="clearCashTA()">✕</button>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Nominal Cepat</label>
+                        <div class="quick-grid" id="taQuickCashGrid"></div>
+                    </div>
+                    <div class="kembalian-box" id="taKembalianBox">
+                        <span class="kembalian-label">Kembalian</span>
+                        <span class="kembalian-amount" id="taKembalianAmount">—</span>
+                    </div>
+                </div>
+                <!-- Debit section -->
+                <div id="taDebitSection" style="display:none;">
+                    <div class="form-group">
+                        <label class="form-label">Pilih Bank</label>
+                        <div class="bank-grid">
+                            <button type="button" class="bank-btn" onclick="pilihBankTA('BCA')">🔵 BCA</button>
+                            <button type="button" class="bank-btn" onclick="pilihBankTA('BNI')">🟠 BNI</button>
+                            <button type="button" class="bank-btn" onclick="pilihBankTA('BRI')">🔵 BRI</button>
+                            <button type="button" class="bank-btn" onclick="pilihBankTA('Mandiri')">🟡 Mandiri</button>
+                            <button type="button" class="bank-btn" onclick="pilihBankTA('CIMB')">🔴 CIMB</button>
+                            <button type="button" class="bank-btn" onclick="pilihBankTA('Lainnya')">💳 Lainnya</button>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">4 Digit Terakhir Kartu</label>
+                        <div class="card-row">
+                            <span class="card-dots">•••• •••• ••••</span>
+                            <input type="text" id="taCardDigits" class="card-input" maxlength="4"
+                                   placeholder="0000" oninput="this.value=this.value.replace(/\D/g,'')" />
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-actions">
+                    <button class="btn-secondary" onclick="closeModal('modalTaBayar')">Batal</button>
+                    <button class="btn-primary" id="btnKonfirmasiTA" onclick="konfirmasiTA()" disabled>✅ Konfirmasi</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== MODAL STRUK ===== -->
+    <div class="modal-overlay" id="modalStruk">
+        <div class="modal-box" style="width:360px;">
+            <div class="modal-header">
+                <div class="modal-header-left">
+                    <div class="modal-header-icon">🧾</div>
+                    <span>Struk Pembayaran</span>
+                </div>
+                <button class="modal-close" onclick="closeStruk()">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="struk" id="strukContent"></div>
+                <div class="modal-actions" style="margin-top:16px;">
+                    <button class="btn-secondary" onclick="window.print()">🖨️ Cetak</button>
+                    <button class="btn-primary" onclick="closeStruk()">Selesai</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hidden form meja -->
+    <form id="formBayar" asp-action="KonfirmasiPembayaran" asp-controller="Kasir" method="post" style="display:none;">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="tableNumber" id="formTableNumber" />
+        <input type="hidden" name="metodeBayar" id="formMetodeBayar" />
+        <input type="hidden" name="uangDiterima" id="formUangDiterima" />
+        <input type="hidden" name="pakaiDiskon" id="formPakaiDiskon" value="false" />
+    </form>
+
+    <!-- Hidden form take away -->
+    <form id="formTakeAway" asp-action="TakeAwayOrder" asp-controller="Kasir" method="post" style="display:none;">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="namaCustomer" id="taFormNama" />
+        <input type="hidden" name="itemsJson" id="taFormItems" />
+        <input type="hidden" name="metodeBayar" id="taFormMetode" />
+        <input type="hidden" name="uangDiterima" id="taFormUang" />
+    </form>
+
+    <!-- Inject RatingToken dari server (meja) -->
+    <script>
+        @if (TempData["RatingToken"] != null)
+        {
+                    <text>
+                    document.addEventListener('DOMContentLoaded', function() {
+                        const token      = '@TempData["RatingToken"]';
+                        const pendingRaw = sessionStorage.getItem('struk_pending');
+                        if (pendingRaw && token) {
+                            try {
+                                let pending = JSON.parse(pendingRaw);
+                                pending.ratingToken = token;
+                                sessionStorage.setItem('struk_pending', JSON.stringify(pending));
+                            } catch(e) {}
+                        }
+                    });
+                    </text>
+        }
+
+        @if (TempData["StrukTakeAway"] != null)
+        {
+                    <text>
+                    document.addEventListener('DOMContentLoaded', function() {
+                        sessionStorage.setItem('struk_ta_server', '@Html.Raw(TempData["StrukTakeAway"])');
+                    });
+                    </text>
+        }
+    </script>
+
+    <style>
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: #f1f5f9;
+            color: #1e293b;
+        }
+
+        .dashboard {
+            display: flex;
+            min-height: 100vh;
+        }
+
+        /* SIDEBAR */
+        .sidebar {
+            width: 220px;
+            background: #0f2d1f;
+            display: flex;
+            flex-direction: column;
+            padding: 24px 16px;
+            position: fixed;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            z-index: 100;
+        }
+
+        .sidebar-brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding-bottom: 24px;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            margin-bottom: 24px;
+        }
+
+        .brand-icon {
+            width: 40px;
+            height: 40px;
+            background: #198754;
+            color: #fff;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 1.1rem;
+        }
+
+        .brand-name {
+            font-weight: 800;
+            font-size: 1rem;
+            color: #fff;
+        }
+
+        .brand-role {
+            font-size: 0.72rem;
+            color: #94a3b8;
+            font-weight: 500;
+        }
+
+        .sidebar-nav {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .nav-link {
+            padding: 10px 14px;
+            border-radius: 10px;
+            color: #94a3b8;
+            text-decoration: none;
+            font-size: 0.88rem;
+            font-weight: 600;
+            transition: all 0.15s;
+        }
+
+            .nav-link:hover {
+                background: rgba(255,255,255,0.08);
+                color: #fff;
+            }
+
+            .nav-link.active {
+                color: #4ade80;
+            }
+
+        .sidebar-bottom {
+            padding-top: 16px;
+            border-top: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .btn-logout {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            background: #fff;
+            color: #64748b;
+            font-size: 0.88rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
+
+            .btn-logout:hover {
+                background: #fef2f2;
+                color: #dc2626;
+                border-color: #fecaca;
+            }
+
+        /* MAIN */
+        .main {
+            margin-left: 220px;
+            flex: 1;
+            padding: 32px;
+            max-width: calc(100vw - 220px);
+        }
+
+        /* TOPBAR */
+        .topbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 28px;
+        }
+
+        .page-title {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: #0f172a;
+        }
+
+        .page-sub {
+            font-size: 0.82rem;
+            color: #94a3b8;
+            margin-top: 2px;
+        }
+
+        .topbar-right {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .auto-refresh-badge {
+            background: #f0fdf4;
+            color: #166534;
+            border: 1px solid #bbf7d0;
+            border-radius: 20px;
+            padding: 6px 14px;
+            font-size: 0.78rem;
+            font-weight: 600;
+        }
+
+        .btn-takeaway {
+            padding: 10px 18px;
+            background: #0f2d1f;
+            color: #4ade80;
+            border: 1px solid #166534;
+            border-radius: 10px;
+            font-weight: 700;
+            font-size: 0.88rem;
+            cursor: pointer;
+            transition: all 0.15s;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
+
+            .btn-takeaway:hover {
+                background: #198754;
+                color: #fff;
+                box-shadow: 0 4px 12px rgba(25,135,84,0.3);
+            }
+
+        /* ALERTS */
+        .alert {
+            padding: 12px 16px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            font-size: 0.88rem;
+            font-weight: 600;
+        }
+
+        .alert-success {
+            background: #f0fdf4;
+            color: #166534;
+            border: 1px solid #bbf7d0;
+        }
+
+        .alert-danger {
+            background: #fef2f2;
+            color: #dc2626;
+            border: 1px solid #fecaca;
+        }
+
+        /* STATS */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px;
+            margin-bottom: 32px;
+        }
+
+        .stat-card {
+            background: #fff;
+            border-radius: 14px;
+            padding: 20px;
+            border: 1px solid #e2e8f0;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            transition: transform 0.15s, box-shadow 0.15s;
+        }
+
+            .stat-card:hover {
+                transform: translateY(-2px);
+                box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+            }
+
+        .stat-icon {
+            font-size: 1.6rem;
+        }
+
+        .stat-num {
+            font-size: 2rem;
+            font-weight: 800;
+            line-height: 1;
+        }
+
+        .stat-label {
+            font-size: 0.78rem;
+            color: #64748b;
+            font-weight: 500;
+            margin-top: 2px;
+        }
+
+        .stat-card.orange .stat-num {
+            color: #f97316;
+        }
+
+        .stat-card.blue .stat-num {
+            color: #3b82f6;
+        }
+
+        .stat-card.green .stat-num {
+            color: #198754;
+        }
+
+        .stat-card.slate .stat-num {
+            color: #475569;
+        }
+
+        /* SECTION HEADER */
+        .section-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+
+        .section-title {
+            font-size: 1rem;
+            font-weight: 700;
+            color: #0f172a;
+        }
+
+        .legend {
+            display: flex;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+
+        .leg {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 0.78rem;
+            color: #64748b;
+            font-weight: 500;
+        }
+
+        .dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+        }
+
+        .dot-empty {
+            background: #e2e8f0;
+            border: 2px solid #cbd5e1;
+        }
+
+        .dot-pending {
+            background: #fef3c7;
+            border: 2px solid #f59e0b;
+        }
+
+        .dot-processing {
+            background: #dbeafe;
+            border: 2px solid #3b82f6;
+        }
+
+        .dot-ready {
+            background: #dcfce7;
+            border: 2px solid #22c55e;
+        }
+
+        /* TABLE GRID */
+        .table-grid {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 12px;
+        }
+
+        .table-card {
+            background: #fff;
+            border: 2px solid #e2e8f0;
+            border-radius: 14px;
+            padding: 14px 10px;
+            text-align: center;
+            transition: all 0.2s;
+        }
+
+            .table-card.clickable {
+                cursor: pointer;
+            }
+
+                .table-card.clickable:hover {
+                    transform: translateY(-3px);
+                    box-shadow: 0 6px 20px rgba(0,0,0,0.1);
+                }
+
+            .table-card.empty {
+                opacity: 0.45;
+            }
+
+            .table-card.pending {
+                border-color: #f59e0b;
+                background: #fffbeb;
+            }
+
+            .table-card.processing {
+                border-color: #3b82f6;
+                background: #eff6ff;
+            }
+
+            .table-card.occupied {
+                border-color: #cbd5e1;
+            }
+
+            .table-card.ready {
+                border-color: #22c55e;
+                background: #f0fdf4;
+                animation: pulseReady 2s infinite;
+            }
+
+        @@keyframes pulseReady {
+            0%, 100% {
+                box-shadow: 0 0 0 0 rgba(34,197,94,0.2);
+            }
+
+            50% {
+                box-shadow: 0 0 0 6px rgba(34,197,94,0);
+            }
+        }
+
+        .tc-num {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: #0f172a;
+        }
+
+        .tc-icon {
+            font-size: 1.4rem;
+            margin: 4px 0;
+        }
+
+        .tc-status {
+            font-size: 0.7rem;
+            font-weight: 700;
+            color: #94a3b8;
+        }
+
+        .table-card.pending .tc-status {
+            color: #d97706;
+        }
+
+        .table-card.processing .tc-status {
+            color: #2563eb;
+        }
+
+        .table-card.ready .tc-status {
+            color: #16a34a;
+        }
+
+        .tc-total {
+            font-size: 0.68rem;
+            color: #198754;
+            font-weight: 700;
+            margin-top: 4px;
+        }
+
+        /* TAKE AWAY LIST */
+        .ta-list-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+            gap: 12px;
+            margin-bottom: 32px;
+        }
+
+        .ta-order-card {
+            background: #fff;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 14px;
+            padding: 14px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+            .ta-order-card:hover {
+                transform: translateY(-2px);
+                box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+                border-color: #198754;
+            }
+
+        .ta-order-num {
+            font-size: 1.8rem;
+            font-weight: 800;
+            color: #0f172a;
+            line-height: 1;
+        }
+
+        .ta-order-nama {
+            font-size: 0.85rem;
+            font-weight: 600;
+            color: #475569;
+            margin: 4px 0 2px;
+        }
+
+        .ta-order-total {
+            font-size: 0.82rem;
+            color: #198754;
+            font-weight: 700;
+        }
+
+        .ta-order-metode {
+            font-size: 0.7rem;
+            color: #94a3b8;
+            margin-top: 2px;
+        }
+
+        /* =============================================
+                   MODAL — BASE
+                   ============================================= */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(15,23,42,0.5);
+            z-index: 999;
+            justify-content: center;
+            align-items: center;
+            backdrop-filter: blur(3px);
+        }
+
+            .modal-overlay.active {
+                display: flex;
+            }
+
+        /* Modal biasa: bisa scroll secara keseluruhan */
+        .modal-box {
+            background: #fff;
+            border-radius: 20px;
+            max-width: 95vw;
+            max-height: 90vh;
+            overflow-y: auto;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.15);
+            animation: slideUp 0.2s ease;
+        }
+
+        /* =============================================
+                   MODAL TAKE AWAY — INDEPENDENT SCROLL
+                   Kunci utama:
+                   - .modal-box-takeaway: overflow hidden, flex column, tinggi tetap
+                   - .modal-body-takeaway: flex 1, overflow hidden
+                   - .ta-layout: flex row, overflow hidden, ambil semua sisa tinggi
+                   - .ta-left & .ta-right: flex column, overflow hidden
+                   - .ta-menu-list & .ta-keranjang: flex 1, overflow-y auto (YANG SCROLL)
+                   - Header & footer di masing-masing kolom: flex-shrink 0 (tidak scroll)
+                   ============================================= */
+        .modal-box-takeaway {
+            overflow: hidden; /* jangan overflow di sini */
+            display: flex;
+            flex-direction: column;
+            max-height: 92vh;
+        }
+
+        .modal-body-takeaway {
+            flex: 1; /* ambil sisa tinggi setelah header modal */
+            overflow: hidden; /* jangan overflow di sini */
+            min-height: 0; /* fix flexbox overflow bug */
+            display: flex;
+        }
+
+        /* =============================================
+                   MODAL ANIMASI
+                   ============================================= */
+        @@keyframes slideUp {
+            from {
+                transform: translateY(16px);
+                opacity: 0;
+            }
+
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px 24px;
+            border-bottom: 1px solid #f1f5f9;
+            font-weight: 700;
+            font-size: 1rem;
+            color: #0f172a;
+            flex-shrink: 0; /* header tidak menyusut */
+        }
+
+        .modal-header-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .modal-header-icon {
+            width: 36px;
+            height: 36px;
+            background: #f8fafc;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.1rem;
+            border: 1px solid #e2e8f0;
+        }
+
+        .modal-close {
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+            background: #f8fafc;
+            color: #94a3b8;
+            cursor: pointer;
+            font-size: 0.82rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: 0.15s;
+        }
+
+            .modal-close:hover {
+                background: #fef2f2;
+                color: #dc2626;
+                border-color: #fecaca;
+            }
+
+        .modal-body {
+            padding: 24px;
+        }
+
+        /* LOADING */
+        .loading-state {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            padding: 3rem;
+            color: #94a3b8;
+            font-size: 0.88rem;
+        }
+
+        .spinner {
+            width: 18px;
+            height: 18px;
+            border: 2px solid #e2e8f0;
+            border-top-color: #198754;
+            border-radius: 50%;
+            animation: spin 0.7s linear infinite;
+        }
+
+        @@keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        /* ORDER CARD */
+        .order-card {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 14px;
+            margin-bottom: 10px;
+        }
+
+        .order-card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .order-card-title {
+            font-weight: 700;
+            font-size: 0.9rem;
+            color: #0f172a;
+        }
+
+        .order-badge {
+            padding: 3px 10px;
+            border-radius: 20px;
+            font-size: 0.7rem;
+            font-weight: 700;
+        }
+
+        .badge-pending {
+            background: #fef3c7;
+            color: #92400e;
+            border: 1px solid #fcd34d;
+        }
+
+        .badge-diproses {
+            background: #dbeafe;
+            color: #1e40af;
+            border: 1px solid #93c5fd;
+        }
+
+        .badge-siap {
+            background: #dcfce7;
+            color: #166534;
+            border: 1px solid #86efac;
+        }
+
+        .order-item-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.83rem;
+            color: #475569;
+            padding: 4px 0;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+            .order-item-row:last-child {
+                border-bottom: none;
+            }
+
+        .order-subtotal {
+            display: flex;
+            justify-content: space-between;
+            font-weight: 700;
+            font-size: 0.88rem;
+            color: #198754;
+            padding-top: 8px;
+            margin-top: 6px;
+            border-top: 1px solid #e2e8f0;
+        }
+
+        /* PAYMENT SUMMARY */
+        .payment-summary {
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            border-radius: 14px;
+            padding: 18px;
+            margin-top: 14px;
+        }
+
+        .payment-summary-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.88rem;
+            color: #475569;
+            margin-bottom: 6px;
+        }
+
+        .payment-total {
+            display: flex;
+            justify-content: space-between;
+            font-size: 1.1rem;
+            font-weight: 800;
+            color: #0f172a;
+            border-top: 1px solid #d1fae5;
+            padding-top: 10px;
+            margin-top: 8px;
+        }
+
+            .payment-total span:last-child {
+                color: #198754;
+            }
+
+        .pay-btns {
+            display: flex;
+            gap: 10px;
+            margin-top: 14px;
+        }
+
+        .pay-btn {
+            flex: 1;
+            padding: 12px;
+            border-radius: 12px;
+            border: 2px solid;
+            background: #fff;
+            font-weight: 700;
+            font-size: 0.88rem;
+            cursor: pointer;
+            transition: all 0.15s;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+
+            .pay-btn.cash {
+                border-color: #198754;
+                color: #198754;
+            }
+
+                .pay-btn.cash:hover {
+                    background: #f0fdf4;
+                }
+
+            .pay-btn.debit {
+                border-color: #3b82f6;
+                color: #3b82f6;
+            }
+
+                .pay-btn.debit:hover {
+                    background: #eff6ff;
+                }
+
+        /* MEMBER */
+        .member-info {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: #fff7ed;
+            border: 1px solid #fed7aa;
+            border-radius: 10px;
+            padding: 10px 14px;
+            margin-bottom: 10px;
+            font-size: 0.85rem;
+        }
+
+        .member-pill {
+            background: #f97316;
+            color: #fff;
+            padding: 2px 8px;
+            border-radius: 20px;
+            font-size: 0.7rem;
+            font-weight: 700;
+        }
+
+        .member-name-text {
+            font-weight: 700;
+            color: #0f172a;
+            flex: 1;
+        }
+
+        .diskon-info {
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            border-radius: 10px;
+            padding: 10px 14px;
+            margin-bottom: 10px;
+            font-size: 0.83rem;
+            color: #166534;
+            font-weight: 500;
+        }
+
+        /* PAYMENT FORM */
+        .pay-total-display {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 18px;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .pay-total-label {
+            font-size: 0.75rem;
+            color: #94a3b8;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .pay-total-amount {
+            font-size: 2rem;
+            font-weight: 800;
+            color: #0f172a;
+            margin-top: 4px;
+        }
+
+        .form-group {
+            margin-bottom: 16px;
+        }
+
+        .form-label {
+            display: block;
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 8px;
+        }
+
+        .form-input {
+            width: 100%;
+            padding: 12px 16px;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 10px;
+            font-size: 1rem;
+            font-weight: 600;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            color: #0f172a;
+            transition: border-color 0.15s;
+            background: #fff;
+        }
+
+            .form-input:focus {
+                outline: none;
+                border-color: #198754;
+                box-shadow: 0 0 0 3px rgba(25,135,84,0.1);
+            }
+
+        .cash-input-row {
+            display: flex;
+            gap: 8px;
+        }
+
+        .btn-clear {
+            width: 46px;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 10px;
+            background: #fff;
+            color: #94a3b8;
+            cursor: pointer;
+            font-size: 0.9rem;
+            transition: 0.15s;
+            flex-shrink: 0;
+        }
+
+            .btn-clear:hover {
+                background: #fef2f2;
+                border-color: #fecaca;
+                color: #dc2626;
+            }
+
+        .quick-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 8px;
+        }
+
+        .quick-btn {
+            padding: 9px 6px;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 8px;
+            background: #fff;
+            font-size: 0.8rem;
+            font-weight: 600;
+            color: #475569;
+            cursor: pointer;
+            transition: all 0.15s;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
+
+            .quick-btn:hover {
+                border-color: #198754;
+                color: #198754;
+                background: #f0fdf4;
+            }
+
+            .quick-btn.active {
+                border-color: #198754;
+                background: #f0fdf4;
+                color: #198754;
+            }
+
+        .kembalian-box {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 14px 16px;
+            border-radius: 10px;
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            transition: all 0.2s;
+            margin-bottom: 4px;
+        }
+
+            .kembalian-box.kurang {
+                background: #fef2f2;
+                border-color: #fecaca;
+            }
+
+        .kembalian-label {
+            font-size: 0.82rem;
+            color: #64748b;
+            font-weight: 600;
+        }
+
+        .kembalian-amount {
+            font-size: 1.2rem;
+            font-weight: 800;
+            color: #198754;
+        }
+
+            .kembalian-amount.kurang {
+                color: #dc2626;
+            }
+
+        /* BANK */
+        .bank-grid {
+            display: grid;
+            grid-template-columns: repeat(3,1fr);
+            gap: 8px;
+        }
+
+        .bank-btn {
+            padding: 10px 8px;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 10px;
+            background: #fff;
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: #475569;
+            cursor: pointer;
+            transition: all 0.15s;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+        }
+
+            .bank-btn:hover {
+                border-color: #3b82f6;
+                color: #2563eb;
+                background: #eff6ff;
+            }
+
+            .bank-btn.active {
+                border-color: #3b82f6;
+                background: #eff6ff;
+                color: #2563eb;
+            }
+
+        .card-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            background: #f8fafc;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 12px 16px;
+        }
+
+        .card-dots {
+            color: #94a3b8;
+            font-size: 1rem;
+            letter-spacing: 3px;
+        }
+
+        .card-input {
+            width: 70px;
+            background: none;
+            border: none;
+            border-bottom: 2px solid #3b82f6;
+            font-size: 1.1rem;
+            font-weight: 700;
+            text-align: center;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            padding: 2px 4px;
+            outline: none;
+            letter-spacing: 4px;
+            color: #0f172a;
+        }
+
+            .card-input::placeholder {
+                color: #cbd5e1;
+            }
+
+        /* MODAL ACTIONS */
+        .modal-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .btn-secondary {
+            flex: 1;
+            padding: 12px;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 10px;
+            background: #fff;
+            color: #64748b;
+            font-weight: 600;
+            font-size: 0.9rem;
+            cursor: pointer;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            transition: 0.15s;
+        }
+
+            .btn-secondary:hover {
+                background: #f8fafc;
+                color: #1e293b;
+            }
+
+        .btn-primary {
+            flex: 2;
+            padding: 12px;
+            border: none;
+            border-radius: 10px;
+            background: #198754;
+            color: #fff;
+            font-weight: 700;
+            font-size: 0.9rem;
+            cursor: pointer;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            transition: all 0.15s;
+        }
+
+            .btn-primary:hover:not(:disabled) {
+                background: #157347;
+                box-shadow: 0 4px 12px rgba(25,135,84,0.3);
+            }
+
+            .btn-primary:disabled {
+                opacity: 0.4;
+                cursor: not-allowed;
+            }
+
+        /* =============================================
+                   TAKE AWAY LAYOUT — INDEPENDENT SCROLL
+                   ============================================= */
+        .ta-layout {
+            display: grid;
+            grid-template-columns: 1fr 340px;
+            flex: 1;
+            overflow: hidden; /* jangan overflow di sini */
+            min-height: 0;
+        }
+
+        /* Kolom kiri: flex column, tidak scroll keseluruhan */
+        .ta-left {
+            display: flex;
+            flex-direction: column;
+            border-right: 1px solid #f1f5f9;
+            overflow: hidden;
+            min-height: 0;
+        }
+
+        /* Header kiri (nama customer) — TIDAK scroll */
+        .ta-left-header {
+            padding: 16px 20px 12px;
+            border-bottom: 1px solid #f1f5f9;
+            flex-shrink: 0;
+        }
+
+        /* Filter bar — TIDAK scroll */
+        .ta-filter-bar {
+            padding: 12px 20px;
+            border-bottom: 1px solid #f1f5f9;
+            display: flex;
+            gap: 8px;
+            align-items: center;
+            flex-wrap: wrap;
+            flex-shrink: 0;
+        }
+
+        /* Daftar menu — INI YANG SCROLL SENDIRI */
+        .ta-menu-list {
+            flex: 1;
+            overflow-y: auto;
+            min-height: 0;
+        }
+
+            /* Scrollbar cantik */
+            .ta-menu-list::-webkit-scrollbar {
+                width: 5px;
+            }
+
+            .ta-menu-list::-webkit-scrollbar-track {
+                background: transparent;
+            }
+
+            .ta-menu-list::-webkit-scrollbar-thumb {
+                background: #e2e8f0;
+                border-radius: 10px;
+            }
+
+                .ta-menu-list::-webkit-scrollbar-thumb:hover {
+                    background: #cbd5e1;
+                }
+
+        /* Kolom kanan: flex column, tidak scroll keseluruhan */
+        .ta-right {
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            min-height: 0;
+        }
+
+        /* Header kanan (label Keranjang) — TIDAK scroll */
+        .ta-right-header {
+            padding: 16px 20px 12px;
+            border-bottom: 1px solid #f1f5f9;
+            flex-shrink: 0;
+        }
+
+        /* Isi keranjang — INI YANG SCROLL SENDIRI */
+        .ta-keranjang {
+            flex: 1;
+            overflow-y: auto;
+            min-height: 0;
+        }
+
+            .ta-keranjang::-webkit-scrollbar {
+                width: 4px;
+            }
+
+            .ta-keranjang::-webkit-scrollbar-thumb {
+                background: #e2e8f0;
+                border-radius: 10px;
+            }
+
+        /* Footer kanan (total + tombol) — TIDAK scroll, selalu kelihatan */
+        .ta-right-footer {
+            padding: 14px 16px;
+            border-top: 1px solid #f1f5f9;
+            flex-shrink: 0;
+        }
+
+        /* Error inline di footer keranjang — ganti alert browser */
+        .ta-inline-err {
+            display: none;
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: #dc2626;
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            border-radius: 8px;
+            padding: 8px 12px;
+            margin-top: 6px;
+            margin-bottom: 0;
+            animation: errShake 0.25s ease;
+        }
+
+            .ta-inline-err.show {
+                display: block;
+            }
+
+        /* Input error state untuk nama customer */
+        #taNamaCustomer.input-error {
+            border-color: #f87171 !important;
+            background: #fff5f5 !important;
+            box-shadow: 0 0 0 3px rgba(239,68,68,0.12) !important;
+        }
+
+        @@keyframes errShake {
+            0% {
+                transform: translateX(0);
+            }
+
+            25% {
+                transform: translateX(-4px);
+            }
+
+            50% {
+                transform: translateX(4px);
+            }
+
+            75% {
+                transform: translateX(-4px);
+            }
+
+            100% {
+                transform: translateX(0);
+            }
+        }
+
+        /* Filter kategori */
+        .ta-cat-btn {
+            padding: 6px 14px;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 20px;
+            background: #fff;
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: #475569;
+            cursor: pointer;
+            transition: all 0.15s;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            white-space: nowrap;
+        }
+
+            .ta-cat-btn:hover {
+                border-color: #198754;
+                color: #198754;
+                background: #f0fdf4;
+            }
+
+            .ta-cat-btn.active {
+                border-color: #198754;
+                background: #198754;
+                color: #fff;
+            }
+
+        /* Item menu */
+        .ta-menu-item {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 14px 20px;
+            border-bottom: 1px solid #f1f5f9;
+            transition: background 0.12s;
+        }
+
+            .ta-menu-item:last-child {
+                border-bottom: none;
+            }
+
+            .ta-menu-item:hover {
+                background: #f8fffe;
+            }
+
+            .ta-menu-item.hidden {
+                display: none;
+            }
+
+        .ta-item-img {
+            width: 76px;
+            height: 76px;
+            object-fit: cover;
+            border-radius: 10px;
+            flex-shrink: 0;
+        }
+
+        .ta-item-img-ph {
+            width: 76px;
+            height: 76px;
+            background: #f1f5f9;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.8rem;
+            flex-shrink: 0;
+        }
+
+        .ta-item-info {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .ta-item-badge {
+            display: inline-block;
+            font-size: 0.62rem;
+            background: #d1fae5;
+            color: #065f46;
+            padding: 2px 8px;
+            border-radius: 20px;
+            font-weight: 600;
+            margin-bottom: 3px;
+        }
+
+        .ta-item-nama {
+            font-size: 0.92rem;
+            font-weight: 700;
+            color: #1e293b;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .ta-item-desc {
+            font-size: 0.75rem;
+            color: #94a3b8;
+            margin-top: 2px;
+            overflow: hidden;
+            display: -webkit-box;
+            -webkit-line-clamp: 1;
+            -webkit-box-orient: vertical;
+        }
+
+        .ta-item-harga {
+            font-size: 0.88rem;
+            font-weight: 800;
+            color: #198754;
+            margin-top: 4px;
+        }
+
+        .ta-menu-item-add {
+            width: 32px;
+            height: 32px;
+            background: #198754;
+            color: #fff;
+            border: none;
+            border-radius: 10px;
+            font-size: 1.2rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: 0.15s;
+            flex-shrink: 0;
+        }
+
+            .ta-menu-item-add:hover {
+                background: #157347;
+                transform: scale(1.08);
+            }
+
+        /* Keranjang items */
+        .ta-empty {
+            padding: 40px 20px;
+            text-align: center;
+            color: #94a3b8;
+            font-size: 0.85rem;
+        }
+
+        .ta-cart-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 14px;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+            .ta-cart-item:last-child {
+                border-bottom: none;
+            }
+
+        /* Foto di keranjang */
+        .ta-cart-img {
+            width: 48px;
+            height: 48px;
+            border-radius: 8px;
+            object-fit: cover;
+            flex-shrink: 0;
+        }
+
+        .ta-cart-img-ph {
+            width: 48px;
+            height: 48px;
+            border-radius: 8px;
+            background: #f1f5f9;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            flex-shrink: 0;
+        }
+
+        .ta-cart-info {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .ta-cart-name {
+            font-weight: 600;
+            color: #0f172a;
+            font-size: 0.82rem;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .ta-cart-harga-sat {
+            font-size: 0.7rem;
+            color: #94a3b8;
+            margin-top: 2px;
+        }
+
+        .ta-cart-right {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 4px;
+            flex-shrink: 0;
+        }
+
+        .ta-cart-sub {
+            color: #198754;
+            font-weight: 700;
+            white-space: nowrap;
+            font-size: 0.8rem;
+        }
+
+        .ta-qty-ctrl {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .ta-qty-btn {
+            width: 24px;
+            height: 24px;
+            border: 1px solid #e2e8f0;
+            border-radius: 6px;
+            background: #fff;
+            cursor: pointer;
+            font-size: 0.9rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: 0.1s;
+        }
+
+            .ta-qty-btn:hover {
+                background: #f8fafc;
+            }
+
+        .ta-qty-num {
+            min-width: 20px;
+            text-align: center;
+            font-weight: 700;
+            font-size: 0.85rem;
+        }
+
+        .ta-total-box {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 14px;
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            border-radius: 10px;
+        }
+
+        .ta-total-num {
+            font-size: 1.1rem;
+            font-weight: 800;
+            color: #198754;
+        }
+
+        /* STRUK */
+        .struk {
+            background: #fff;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 24px 20px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.82rem;
+            line-height: 1.7;
+            color: #1e293b;
+        }
+
+        .struk-header {
+            text-align: center;
+            margin-bottom: 14px;
+        }
+
+        .struk-resto {
+            font-size: 1.1rem;
+            font-weight: 800;
+            letter-spacing: 1px;
+        }
+
+        .struk-sub {
+            font-size: 0.75rem;
+            color: #64748b;
+            margin-top: 2px;
+        }
+
+        .struk-divider {
+            border: none;
+            border-top: 1px dashed #cbd5e1;
+            margin: 10px 0;
+        }
+
+        .struk-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.8rem;
+        }
+
+        .struk-total {
+            display: flex;
+            justify-content: space-between;
+            font-weight: 700;
+            font-size: 0.9rem;
+            padding: 4px 0;
+        }
+
+        .struk-bayar {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.82rem;
+            padding: 2px 0;
+        }
+
+        .struk-kembalian {
+            display: flex;
+            justify-content: space-between;
+            font-weight: 700;
+            color: #198754;
+            font-size: 0.88rem;
+        }
+
+        .struk-footer {
+            text-align: center;
+            margin-top: 14px;
+            font-size: 0.75rem;
+            color: #94a3b8;
+            line-height: 1.6;
+        }
+
+        @@media print {
+            body > * {
+                display: none !important;
+            }
+
+            #modalStruk {
+                display: block !important;
+                position: static !important;
+                background: none !important;
+            }
+
+                #modalStruk .modal-box {
+                    box-shadow: none !important;
+                    border: none !important;
+                    width: auto !important;
+                    animation: none !important;
+                }
+
+                #modalStruk .modal-header, #modalStruk .modal-actions {
+                    display: none !important;
+                }
+        }
+    </style>
+
+    <script>
+        let currentTable  = null;
+        let currentTotal  = 0;
+        let selectedBank  = '';
+
+        // Auto-refresh — skip kalau ada modal aktif
+        setInterval(() => {
+            if (!document.querySelector('.modal-overlay.active')) location.reload();
+        }, 15000);
+
+        // Clock
+        setInterval(() => {
+            const el = document.getElementById('lastUpdate');
+            if (el) el.textContent = 'Update: ' + new Date().toLocaleTimeString('id-ID');
+        }, 1000);
+
+        function closeModal(id) {
+            document.getElementById(id).classList.remove('active');
+        }
+        document.querySelectorAll('.modal-overlay').forEach(o => {
+            o.addEventListener('click', e => { if (e.target === o) o.classList.remove('active'); });
+        });
+
+        // ==================== MEJA ====================
+        function openMejaModal(tableNumber) {
+            currentTable = tableNumber;
+            document.getElementById('modalMejaTitle').textContent = `Detail Meja ${tableNumber}`;
+            document.getElementById('modalMejaBody').innerHTML = `<div class="loading-state"><div class="spinner"></div> Memuat data...</div>`;
+            document.getElementById('modalMeja').classList.add('active');
+
+            fetch(`/Kasir/DetailMeja?tableNumber=${tableNumber}`)
+                .then(r => r.json())
+                .then(orders => {
+                    if (!orders.length) {
+                        document.getElementById('modalMejaBody').innerHTML = `<div class="loading-state">📭 Tidak ada order aktif.</div>`;
+                        return;
+                    }
+                    const siapOrders   = orders.filter(o => o.status === 'Siap');
+                    const totalSiap    = siapOrders.reduce((s, o) => s + o.total, 0);
+                    const adaBelumSiap = orders.some(o => o.status !== 'Siap');
+                    const memberNama   = orders.find(o => o.memberNama)?.memberNama || null;
+                    const diskonPersen = orders.find(o => o.diskonPersen > 0)?.diskonPersen || 0;
+
+                    let html = '';
+                    orders.forEach(order => {
+                        const badge = order.status === 'Pending' ? 'badge-pending' : order.status === 'Diproses' ? 'badge-diproses' : 'badge-siap';
+                        html += `<div class="order-card">
+                            <div class="order-card-header">
+                                <span class="order-card-title">Order #${order.id} — ${order.namaGuest}</span>
+                                <span class="order-badge ${badge}">${order.status}</span>
+                            </div>`;
+                        order.items.forEach(item => {
+                            html += `<div class="order-item-row"><span>${item.namaMenu} × ${item.jumlah}</span><span>Rp ${item.subtotal.toLocaleString('id-ID')}</span></div>`;
+                        });
+                        html += `<div class="order-subtotal"><span>Subtotal</span><span>Rp ${order.total.toLocaleString('id-ID')}</span></div></div>`;
+                    });
+
+                    if (siapOrders.length > 0) {
+                        html += `<div class="payment-summary">`;
+                        if (adaBelumSiap) html += `<div style="font-size:0.8rem;color:#d97706;margin-bottom:10px;padding:8px 12px;background:#fffbeb;border-radius:8px;border:1px solid #fcd34d;">⚠️ Ada pesanan yang belum siap — hanya order "Siap" yang ditagih.</div>`;
+                        if (memberNama) {
+                            html += `<div class="member-info"><span class="member-pill">Member</span><span class="member-name-text">${memberNama}</span></div>`;
+                            if (diskonPersen > 0) html += `<div class="diskon-info">✅ Harga sudah dipotong diskon <strong>${diskonPersen}%</strong> saat pemesanan.</div>`;
+                        }
+                        html += `<div class="payment-summary-row"><span>${siapOrders.length} order siap dibayar</span></div>
+                            <div class="payment-total"><span>Total Tagihan</span><span>Rp ${totalSiap.toLocaleString('id-ID')}</span></div>
+                            <div class="pay-btns">
+                                <button class="pay-btn cash"  onclick="openCash(${tableNumber}, ${totalSiap})">💵 Cash</button>
+                                <button class="pay-btn debit" onclick="openDebit(${tableNumber}, ${totalSiap})">💳 Debit</button>
+                            </div></div>`;
+                    } else {
+                        html += `<div style="text-align:center;padding:20px;color:#94a3b8;font-size:0.88rem;">⏳ Pesanan sedang diproses, belum ada yang siap dibayar.</div>`;
+                    }
+                    document.getElementById('modalMejaBody').innerHTML = html;
+                });
+        }
+
+        // ==================== CASH (meja) ====================
+        function openCash(tableNumber, total) {
+            currentTable = tableNumber;
+            currentTotal = total;
+            document.getElementById('cashTotalDisplay').textContent = 'Rp ' + total.toLocaleString('id-ID');
+            document.getElementById('cashInput').value = '';
+            document.getElementById('kembalianAmount').textContent = '—';
+            document.getElementById('kembalianAmount').classList.remove('kurang');
+            document.getElementById('kembalianBox').classList.remove('kurang');
+            document.getElementById('btnKonfirmasiCash').disabled = true;
+
+            const grid = document.getElementById('quickCashGrid');
+            grid.innerHTML = '';
+            generateQuickAmounts(total).forEach(amt => {
+                const btn = document.createElement('button');
+                btn.className   = 'quick-btn';
+                btn.textContent = formatShort(amt);
+                btn.onclick     = (e) => setCash(amt, e.target);
+                grid.appendChild(btn);
+            });
+            document.getElementById('modalCash').classList.add('active');
+            setTimeout(() => document.getElementById('cashInput').focus(), 300);
+        }
+
+        function generateQuickAmounts(total) {
+            const denoms = [1000,2000,5000,10000,20000,50000,100000,200000,500000,1000000];
+            const above  = denoms.filter(d => d >= total).slice(0, 5);
+            const below  = denoms.filter(d => d < total).slice(-3);
+            return [...new Set([...below, total, ...above])].sort((a,b) => a-b).slice(0, 8);
+        }
+        function formatShort(n) {
+            if (n >= 1000000) return (n/1000000) + 'jt';
+            if (n >= 1000)    return (n/1000) + 'rb';
+            return n.toString();
+        }
+        function setCash(amount, btn) {
+            document.getElementById('cashInput').value = amount;
+            document.querySelectorAll('#quickCashGrid .quick-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            hitungKembalian();
+        }
+        function clearCash() {
+            document.getElementById('cashInput').value = '';
+            document.querySelectorAll('#quickCashGrid .quick-btn').forEach(b => b.classList.remove('active'));
+            hitungKembalian();
+        }
+        function hitungKembalian() {
+            const bayar     = parseInt(document.getElementById('cashInput').value) || 0;
+            const kembalian = bayar - currentTotal;
+            const box = document.getElementById('kembalianBox');
+            const amt = document.getElementById('kembalianAmount');
+            const btn = document.getElementById('btnKonfirmasiCash');
+            if (!bayar) { amt.textContent = '—'; box.classList.remove('kurang'); amt.classList.remove('kurang'); btn.disabled = true; return; }
+            if (kembalian < 0) { amt.textContent = `Kurang Rp ${Math.abs(kembalian).toLocaleString('id-ID')}`; box.classList.add('kurang'); amt.classList.add('kurang'); btn.disabled = true; }
+            else { amt.textContent = kembalian === 0 ? 'Pas ✓' : 'Rp ' + kembalian.toLocaleString('id-ID'); box.classList.remove('kurang'); amt.classList.remove('kurang'); btn.disabled = false; }
+        }
+        function konfirmasiCash() {
+            const bayar     = parseInt(document.getElementById('cashInput').value) || 0;
+            const kembalian = bayar - currentTotal;
+            if (kembalian < 0) return;
+            sessionStorage.setItem('struk_pending', JSON.stringify({ tableNumber: currentTable, total: currentTotal, bayar, kembalian, metode: 'Cash' }));
+            document.getElementById('formTableNumber').value  = currentTable;
+            document.getElementById('formMetodeBayar').value  = 'Cash';
+            document.getElementById('formUangDiterima').value = bayar;
+            document.getElementById('formBayar').submit();
+        }
+
+        // ==================== DEBIT (meja) ====================
+        function openDebit(tableNumber, total) {
+            currentTable = tableNumber;
+            currentTotal = total;
+            selectedBank = '';
+            document.getElementById('debitTotalDisplay').textContent = 'Rp ' + total.toLocaleString('id-ID');
+            document.getElementById('cardLastDigits').value = '';
+            document.querySelectorAll('#modalDebit .bank-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById('modalDebit').classList.add('active');
+        }
+        function pilihBank(bank) {
+            selectedBank = bank;
+            document.querySelectorAll('#modalDebit .bank-btn').forEach(b => {
+                b.classList.toggle('active', b.textContent.trim().includes(bank));
+            });
+        }
+        function konfirmasiDebit() {
+            if (!selectedBank) { alert('Pilih bank terlebih dahulu!'); return; }
+            const digits  = document.getElementById('cardLastDigits').value;
+            const metode  = digits ? `Debit ${selectedBank} ****${digits}` : `Debit ${selectedBank}`;
+            sessionStorage.setItem('struk_pending', JSON.stringify({ tableNumber: currentTable, total: currentTotal, bayar: currentTotal, kembalian: 0, metode }));
+            document.getElementById('formTableNumber').value  = currentTable;
+            document.getElementById('formMetodeBayar').value  = metode;
+            document.getElementById('formUangDiterima').value = currentTotal;
+            document.getElementById('formBayar').submit();
+        }
+
+        // ==================== STRUK (meja) ====================
+        function closeStruk() {
+            closeModal('modalStruk');
+            sessionStorage.removeItem('struk_shown');
+        }
+        function tampilStruk(d) {
+            const now = new Date();
+            const tgl = now.toLocaleDateString('id-ID', {day:'2-digit', month:'long', year:'numeric'});
+            const jam = now.toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit'});
+            let ratingHtml = '';
+            if (d.ratingToken) {
+                ratingHtml = `<hr class="struk-divider"><div class="struk-row" style="font-weight:700;color:#166534;"><span>Rating Token</span><span>${d.ratingToken}</span></div>`;
+            }
+            document.getElementById('strukContent').innerHTML = `
+                <div class="struk-header">
+                    <div class="struk-resto">SAVORÉ</div>
+                    <div class="struk-sub">Restoran Masakan Jepang</div>
+                    <hr class="struk-divider">
+                    <div class="struk-row"><span>${tgl}</span><span>${jam}</span></div>
+                    <div class="struk-row"><span>Meja</span><span>${d.tableNumber}</span></div>
+                </div>
+                <hr class="struk-divider">
+                <div class="struk-total"><span>TOTAL</span><span>Rp ${d.total.toLocaleString('id-ID')}</span></div>
+                <hr class="struk-divider">
+                <div class="struk-bayar"><span>Metode</span><span>${d.metode}</span></div>
+                <div class="struk-bayar"><span>Dibayar</span><span>Rp ${d.bayar.toLocaleString('id-ID')}</span></div>
+                ${d.kembalian > 0 ? `<div class="struk-kembalian"><span>Kembalian</span><span>Rp ${d.kembalian.toLocaleString('id-ID')}</span></div>` : `<div class="struk-bayar"><span>Kembalian</span><span>—</span></div>`}
+                ${ratingHtml}
+                <hr class="struk-divider">
+                <div class="struk-footer">Terima kasih telah berkunjung!<br>Selamat menikmati 🍱</div>`;
+            document.getElementById('modalStruk').classList.add('active');
+        }
+
+        // ==================== TAKE AWAY ====================
+        let taMenuAll   = [];
+        let taKeranjang = [];
+        let taMetode    = '';
+        let taBankTA    = '';
+        let taTotalTA   = 0;
+        let taKatAktif  = 'semua';
+
+        function openTakeAway() {
+            taKeranjang  = [];
+            taKatAktif   = 'semua';
+            renderKeranjang();
+            document.getElementById('taNamaCustomer').value = '';
+            document.getElementById('taMenuSearch').value   = '';
+            document.querySelectorAll('.ta-cat-btn').forEach(b => b.classList.remove('active'));
+            document.querySelector('.ta-cat-btn').classList.add('active');
+            document.getElementById('modalTakeAway').classList.add('active');
+
+            if (!taMenuAll.length) {
+                fetch('/Kasir/TakeAwayMenuList')
+                    .then(r => r.json())
+                    .then(data => { taMenuAll = data; renderMenuList(); });
+            } else {
+                renderMenuList();
+            }
+        }
+
+        function filterTaKat(e, kat) {
+            taKatAktif = kat;
+            document.querySelectorAll('.ta-cat-btn').forEach(b => b.classList.remove('active'));
+            e.target.classList.add('active');
+            renderMenuList();
+        }
+
+        function filterMenu() { renderMenuList(); }
+
+        function renderMenuList() {
+            const el = document.getElementById('taMenuList');
+            const q  = (document.getElementById('taMenuSearch').value || '').toLowerCase();
+
+            const filtered = taMenuAll.filter(m => {
+                const katOk  = taKatAktif === 'semua' || m.kategori === taKatAktif;
+                const cariOk = !q || m.nama.toLowerCase().includes(q) || m.kategori.toLowerCase().includes(q);
+                return katOk && cariOk;
+            });
+
+            if (!filtered.length) {
+                el.innerHTML = '<div style="padding:32px;text-align:center;color:#94a3b8;font-size:0.85rem;">Menu tidak ditemukan</div>';
+                return;
+            }
+
+            let html = '';
+            filtered.forEach(m => {
+                const namaSafe = m.nama.replace(/'/g, "\\'");
+                const fotoHtml = m.fotoPath
+                    ? `<img src="${m.fotoPath}" alt="${m.nama}" class="ta-item-img" onerror="this.outerHTML='<div class=\\'ta-item-img-ph\\'>🍽️</div>'" />`
+                    : `<div class="ta-item-img-ph">🍽️</div>`;
+                const deskHtml = m.deskripsi ? `<div class="ta-item-desc">${m.deskripsi}</div>` : '';
+
+                html += `<div class="ta-menu-item">
+                    ${fotoHtml}
+                    <div class="ta-item-info">
+                        <span class="ta-item-badge">${m.kategori}</span>
+                        <div class="ta-item-nama">${m.nama}</div>
+                        ${deskHtml}
+                        <div class="ta-item-harga">Rp ${m.harga.toLocaleString('id-ID')}</div>
+                    </div>
+                    <button class="ta-menu-item-add" onclick="tambahKeKeranjang(${m.id},'${namaSafe}',${m.harga})">+</button>
+                </div>`;
+            });
+            el.innerHTML = html;
+        }
+
+        function tambahKeKeranjang(id, nama, harga) {
+            const existing = taKeranjang.find(i => i.id === id);
+            if (existing) existing.jumlah++;
+            else {
+                const menuData = taMenuAll.find(m => m.id === id);
+                taKeranjang.push({ id, nama, harga, jumlah: 1, foto: menuData?.fotoPath || null });
+            }
+            renderKeranjang();
+        }
+        function ubahQtyKeranjang(id, delta) {
+            const item = taKeranjang.find(i => i.id === id);
+            if (!item) return;
+            item.jumlah += delta;
+            if (item.jumlah <= 0) taKeranjang = taKeranjang.filter(i => i.id !== id);
+            renderKeranjang();
+        }
+        function renderKeranjang() {
+            const el    = document.getElementById('taKeranjang');
+            const total = taKeranjang.reduce((s, i) => s + i.harga * i.jumlah, 0);
+            taTotalTA   = total;
+            document.getElementById('taTotalDisplay').textContent = 'Rp ' + total.toLocaleString('id-ID');
+            if (!taKeranjang.length) { el.innerHTML = '<div class="ta-empty">Belum ada item dipilih</div>'; return; }
+            let html = '';
+            taKeranjang.forEach(item => {
+                const fotoHtml = item.foto
+                    ? `<img src="${item.foto}" alt="${item.nama}" class="ta-cart-img" onerror="this.outerHTML='<div class=\'ta-cart-img-ph\'>🍽️</div>'" />`
+                    : `<div class="ta-cart-img-ph">🍽️</div>`;
+                html += `<div class="ta-cart-item">
+                    ${fotoHtml}
+                    <div class="ta-cart-info">
+                        <div class="ta-cart-name">${item.nama}</div>
+                        <div class="ta-cart-harga-sat">Rp ${item.harga.toLocaleString('id-ID')} / pcs</div>
+                    </div>
+                    <div class="ta-cart-right">
+                        <div class="ta-qty-ctrl">
+                            <button class="ta-qty-btn" onclick="ubahQtyKeranjang(${item.id},-1)">−</button>
+                            <span class="ta-qty-num">${item.jumlah}</span>
+                            <button class="ta-qty-btn" onclick="ubahQtyKeranjang(${item.id},1)">+</button>
+                        </div>
+                        <span class="ta-cart-sub">Rp ${(item.harga * item.jumlah).toLocaleString('id-ID')}</span>
+                    </div>
+                </div>`;
+            });
+            el.innerHTML = html;
+        }
+
+        // Error nama customer — muncul di bawah input nama (kiri)
+        function tampilTaNamaErr(pesan) {
+            const el = document.getElementById('taInlineErr');
+            const input = document.getElementById('taNamaCustomer');
+            el.innerHTML = '❌ ' + pesan;
+            el.classList.add('show');
+            input.classList.add('input-error');
+        }
+
+        function clearTaNamaErr() {
+            const el = document.getElementById('taInlineErr');
+            const input = document.getElementById('taNamaCustomer');
+            el.classList.remove('show');
+            input.classList.remove('input-error');
+        }
+
+        // Error keranjang kosong — muncul di footer keranjang (kanan) sementara
+        function tampilTaKeranjangErr(pesan) {
+            const footer = document.querySelector('.ta-right-footer');
+            let errEl = document.getElementById('taKeranjangErr');
+            if (!errEl) {
+                errEl = document.createElement('div');
+                errEl.id = 'taKeranjangErr';
+                errEl.className = 'ta-inline-err';
+                footer.insertBefore(errEl, footer.firstChild);
+            }
+            errEl.innerHTML = '❌ ' + pesan;
+            errEl.classList.add('show');
+            setTimeout(() => errEl.classList.remove('show'), 4000);
+        }
+
+        function proseedTaBayar() {
+            const nama = document.getElementById('taNamaCustomer').value.trim();
+            clearTaNamaErr();
+            if (!nama) {
+                tampilTaNamaErr('Nama customer tidak boleh kosong!');
+                document.getElementById('taNamaCustomer').focus();
+                return;
+            }
+            if (!taKeranjang.length) { tampilTaKeranjangErr('Keranjang masih kosong, pilih menu dulu!'); return; }
+            closeModal('modalTakeAway');
+            taMetode = ''; taBankTA = '';
+            document.getElementById('taBayarTotalDisplay').textContent = 'Rp ' + taTotalTA.toLocaleString('id-ID');
+            document.getElementById('taCashSection').style.display   = 'none';
+            document.getElementById('taDebitSection').style.display  = 'none';
+            document.getElementById('btnKonfirmasiTA').disabled      = true;
+            document.getElementById('taCashInput').value             = '';
+            document.getElementById('taKembalianAmount').textContent = '—';
+            document.getElementById('taKembalianBox').classList.remove('kurang');
+            document.querySelectorAll('#taDebitSection .bank-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById('btnTaMetodeCash').style.background  = '';
+            document.getElementById('btnTaMetodeDebit').style.background = '';
+
+            const grid = document.getElementById('taQuickCashGrid');
+            grid.innerHTML = '';
+            generateQuickAmounts(taTotalTA).forEach(amt => {
+                const btn = document.createElement('button');
+                btn.className   = 'quick-btn';
+                btn.textContent = formatShort(amt);
+                btn.onclick     = (e) => setCashTA(amt, e.target);
+                grid.appendChild(btn);
+            });
+            document.getElementById('modalTaBayar').classList.add('active');
+        }
+
+        function pilihMetodeTA(metode) {
+            taMetode = metode;
+            document.getElementById('taCashSection').style.display  = metode === 'Cash'  ? 'block' : 'none';
+            document.getElementById('taDebitSection').style.display = metode === 'Debit' ? 'block' : 'none';
+            document.getElementById('btnTaMetodeCash').style.background  = metode === 'Cash'  ? '#f0fdf4' : '';
+            document.getElementById('btnTaMetodeDebit').style.background = metode === 'Debit' ? '#eff6ff' : '';
+            document.getElementById('btnKonfirmasiTA').disabled = (metode === 'Cash');
+            if (metode === 'Debit') document.getElementById('btnKonfirmasiTA').disabled = false;
+        }
+
+        function setCashTA(amount, btn) {
+            document.getElementById('taCashInput').value = amount;
+            document.querySelectorAll('#taQuickCashGrid .quick-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            hitungKembalianTA();
+        }
+        function clearCashTA() {
+            document.getElementById('taCashInput').value = '';
+            document.querySelectorAll('#taQuickCashGrid .quick-btn').forEach(b => b.classList.remove('active'));
+            hitungKembalianTA();
+        }
+        function hitungKembalianTA() {
+            const bayar     = parseInt(document.getElementById('taCashInput').value) || 0;
+            const kembalian = bayar - taTotalTA;
+            const box = document.getElementById('taKembalianBox');
+            const amt = document.getElementById('taKembalianAmount');
+            const btn = document.getElementById('btnKonfirmasiTA');
+            if (!bayar) { amt.textContent = '—'; box.classList.remove('kurang'); amt.classList.remove('kurang'); btn.disabled = true; return; }
+            if (kembalian < 0) { amt.textContent = `Kurang Rp ${Math.abs(kembalian).toLocaleString('id-ID')}`; box.classList.add('kurang'); amt.classList.add('kurang'); btn.disabled = true; }
+            else { amt.textContent = kembalian === 0 ? 'Pas ✓' : 'Rp ' + kembalian.toLocaleString('id-ID'); box.classList.remove('kurang'); amt.classList.remove('kurang'); btn.disabled = false; }
+        }
+        function pilihBankTA(bank) {
+            taBankTA = bank;
+            document.querySelectorAll('#taDebitSection .bank-btn').forEach(b => {
+                b.classList.toggle('active', b.textContent.trim().includes(bank));
+            });
+        }
+        function konfirmasiTA() {
+            if (!taMetode) { alert('Pilih metode pembayaran!'); return; }
+            const nama = document.getElementById('taNamaCustomer').value.trim();
+            let metodeStr = taMetode;
+            let uang      = taTotalTA;
+            if (taMetode === 'Cash') {
+                uang = parseInt(document.getElementById('taCashInput').value) || 0;
+                if (uang < taTotalTA) { alert('Uang kurang!'); return; }
+            } else {
+                if (!taBankTA) { alert('Pilih bank terlebih dahulu!'); return; }
+                const digits = document.getElementById('taCardDigits').value;
+                metodeStr    = digits ? `Debit ${taBankTA} ****${digits}` : `Debit ${taBankTA}`;
+            }
+            const kembalian = taMetode === 'Cash' ? uang - taTotalTA : 0;
+            sessionStorage.setItem('struk_ta_pending', JSON.stringify({ isTakeAway: true, namaCustomer: nama, total: taTotalTA, bayar: uang, kembalian, metode: metodeStr }));
+            document.getElementById('taFormNama').value   = nama;
+            document.getElementById('taFormItems').value  = JSON.stringify(taKeranjang.map(i => ({ MenuId: i.id, Jumlah: i.jumlah })));
+            document.getElementById('taFormMetode').value = metodeStr;
+            document.getElementById('taFormUang').value   = uang;
+            document.getElementById('formTakeAway').submit();
+        }
+
+        // ==================== TA LIST ====================
+        function loadTAHariIni() {
+            fetch('/Kasir/TakeAwayHariIni')
+                .then(r => r.json())
+                .then(orders => {
+                    const container = document.getElementById('taListContainer');
+                    const badge     = document.getElementById('taCountBadge');
+                    if (!container) return;
+                    badge.textContent = orders.length + ' order';
+                    if (!orders.length) {
+                        container.innerHTML = '<div style="text-align:center;padding:24px;color:#94a3b8;font-size:0.85rem;border:1px dashed #e2e8f0;border-radius:12px;margin-bottom:32px;">Belum ada take away hari ini.</div>';
+                        return;
+                    }
+                    let html = '<div class="ta-list-grid">';
+                    orders.forEach(o => {
+                        html += `<div class="ta-order-card" onclick="openDetailTA(${o.id})">
+                            <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:6px;">
+                                <div>
+                                    <div style="font-size:0.65rem;color:#94a3b8;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;">Antrian</div>
+                                    <div class="ta-order-num">#${o.nomorAntrian}</div>
+                                </div>
+                                <span style="background:#f0fdf4;color:#166534;border:1px solid #bbf7d0;border-radius:20px;padding:3px 10px;font-size:0.68rem;font-weight:700;">Lunas</span>
+                            </div>
+                            <div class="ta-order-nama">${o.namaGuest}</div>
+                            <div class="ta-order-total">Rp ${o.total.toLocaleString('id-ID')}</div>
+                            <div class="ta-order-metode">${o.metode ?? ''}</div>
+                        </div>`;
+                    });
+                    html += '</div>';
+                    container.innerHTML = html;
+                });
+        }
+
+        function openDetailTA(orderId) {
+            fetch(`/Kasir/DetailTakeAway?orderId=${orderId}`)
+                .then(r => r.json())
+                .then(o => {
+                    tampilStrukTA({
+                        nomorAntrian: o.nomorAntrian,
+                        namaCustomer: o.namaGuest,
+                        total: o.total,
+                        bayar: o.total,
+                        kembalian: 0,
+                        metode: o.metode ?? '—'
+                    });
+                });
+        }
+
+        // ==================== STRUK TA ====================
+        function tampilStrukTA(d) {
+            const now = new Date();
+            const tgl = now.toLocaleDateString('id-ID', {day:'2-digit', month:'long', year:'numeric'});
+            const jam = now.toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit'});
+            document.getElementById('strukContent').innerHTML = `
+                <div class="struk-header">
+                    <div class="struk-resto">SAVORÉ</div>
+                    <div class="struk-sub">Take Away</div>
+                    <hr class="struk-divider">
+                    <div style="font-size:2.8rem;font-weight:800;text-align:center;letter-spacing:2px;margin:10px 0;color:#0f172a;">#${d.nomorAntrian}</div>
+                    <div style="font-size:1rem;font-weight:700;text-align:center;margin-bottom:6px;">${d.namaCustomer}</div>
+                    <hr class="struk-divider">
+                    <div class="struk-row"><span>${tgl}</span><span>${jam}</span></div>
+                </div>
+                <hr class="struk-divider">
+                <div class="struk-total"><span>TOTAL</span><span>Rp ${d.total.toLocaleString('id-ID')}</span></div>
+                <hr class="struk-divider">
+                <div class="struk-bayar"><span>Metode</span><span>${d.metode}</span></div>
+                <div class="struk-bayar"><span>Dibayar</span><span>Rp ${d.bayar.toLocaleString('id-ID')}</span></div>
+                ${d.kembalian > 0 ? `<div class="struk-kembalian"><span>Kembalian</span><span>Rp ${d.kembalian.toLocaleString('id-ID')}</span></div>` : `<div class="struk-bayar"><span>Kembalian</span><span>—</span></div>`}
+                <hr class="struk-divider">
+                <div class="struk-footer">Pesanan akan segera disiapkan!<br>Terima kasih 🥡</div>`;
+            document.getElementById('modalStruk').classList.add('active');
+        }
+
+        // ==================== DOMContentLoaded ====================
+        document.addEventListener('DOMContentLoaded', () => {
+            loadTAHariIni();
+
+            const pending    = sessionStorage.getItem('struk_pending');
+            const shown      = sessionStorage.getItem('struk_shown');
+            const hasSuccess = document.querySelector('.alert-success');
+
+            if (pending && !shown && hasSuccess) {
+                const d = JSON.parse(pending);
+                if (!d.isTakeAway) {
+                    sessionStorage.setItem('struk_shown', '1');
+                    sessionStorage.removeItem('struk_pending');
+                    tampilStruk(d);
+                }
+            }
+
+            const taPending = sessionStorage.getItem('struk_ta_pending');
+            if (taPending && !shown && hasSuccess) {
+                const d = JSON.parse(taPending);
+                if (d.isTakeAway) {
+                    const serverRaw = sessionStorage.getItem('struk_ta_server');
+                    if (serverRaw) {
+                        try {
+                            const server = JSON.parse(serverRaw);
+                            d.nomorAntrian = server.nomorAntrian;
+                            sessionStorage.removeItem('struk_ta_server');
+                        } catch(e) {}
+                    }
+                    sessionStorage.setItem('struk_shown', '1');
+                    sessionStorage.removeItem('struk_ta_pending');
+                    tampilStrukTA(d);
+                }
+            }
+        });
+    </script>
+
+</body>
+</html>

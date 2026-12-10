@@ -1,0 +1,1200 @@
+﻿@model List<Savoré.Models.Order>
+
+@{
+    ViewData["Title"] = "Beranda Koki";
+    Layout = null;
+    var allIngredients = ViewBag.AllIngredients as List<Savoré.Models.Ingredient> ?? new();
+    var pendingOrders = Model.Where(o => o.Status == "Pending").ToList();
+    var diprosesOrders = Model.Where(o => o.Status == "Diproses").ToList();
+}
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Koki — Savoré</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+
+    <div class="layout">
+
+        <!-- SIDEBAR -->
+        <aside class="sidebar">
+            <div class="sidebar-brand">
+                <div class="brand-icon">S</div>
+                <div>
+                    <div class="brand-name">Savoré</div>
+                    <div class="brand-role">Koki</div>
+                </div>
+            </div>
+            <nav class="sidebar-nav">
+                <a href="#" class="nav-link active">Beranda</a>
+            </nav>
+            <div class="sidebar-bottom">
+                <form asp-controller="Dashboard" asp-action="Logout" method="post">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn-logout">↩ Keluar</button>
+                </form>
+            </div>
+        </aside>
+
+        <!-- MAIN -->
+        <main class="main">
+
+            <!-- TOPBAR -->
+            <div class="topbar">
+                <div>
+                    <h1 class="page-title">Beranda Koki</h1>
+                    <p class="page-sub">Monitor dan proses pesanan masuk secara real-time.</p>
+                </div>
+                <div class="auto-refresh-badge" id="lastUpdate">🔄 Pembaruan otomatis aktif</div>
+            </div>
+
+            @if (TempData["Message"] != null)
+            {
+                <div class="alert alert-success">✅ @TempData["Message"]</div>
+            }
+
+            <!-- STATS -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-top">
+                        <div class="stat-label">Antrian</div>
+                        <div class="stat-icon orange">⏳</div>
+                    </div>
+                    <div class="stat-num orange-num">@pendingOrders.Count</div>
+                    <div class="stat-sub">Menunggu diambil</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-top">
+                        <div class="stat-label">Dimasak</div>
+                        <div class="stat-icon blue">🔥</div>
+                    </div>
+                    <div class="stat-num blue-num">@diprosesOrders.Count</div>
+                    <div class="stat-sub">Sedang diproses</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-top">
+                        <div class="stat-label">Total Item</div>
+                        <div class="stat-icon green">🍽️</div>
+                    </div>
+                    <div class="stat-num green-num">@Model.Sum(o => o.OrderItems.Sum(oi => oi.Jumlah))</div>
+                    <div class="stat-sub">Item aktif hari ini</div>
+                </div>
+            </div>
+
+            @if (!Model.Any())
+            {
+                <div class="empty-state">
+                    <div style="font-size:3.5rem">👨‍🍳</div>
+                    <h3>Dapur Bersih!</h3>
+                    <p>Belum ada pesanan masuk.</p>
+                </div>
+            }
+            else
+            {
+                @if (pendingOrders.Any())
+                {
+                    <div class="section-title">⏳ Antrian Masuk</div>
+                    <div class="orders-grid">
+                        @foreach (var order in pendingOrders)
+                        {
+                            <div class="order-card card-pending">
+                                <div class="order-card-header">
+                                    <div>
+                                        <span class="order-id">#@order.Id</span>
+                                        @if (order.IsTakeAway)
+                                        {
+                                            <span class="order-meta">
+                                                <span class="badge-takeaway">🥡 Take Away</span>
+                                                @order.NamaGuest
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="order-meta">Meja @order.TableNumber · @order.NamaGuest</span>
+                                        }
+                                    </div>
+                                    <div class="order-header-right">
+                                        <span class="badge badge-pending">Pending</span>
+                                        <span class="order-time">@order.CreatedAt.ToString("HH:mm")</span>
+                                    </div>
+                                </div>
+                                <div class="order-items">
+                                    @foreach (var item in order.OrderItems)
+                                    {
+                                        <div class="item-row">
+                                            <span class="item-qty qty-pending">×@item.Jumlah</span>
+                                            <div class="item-detail">
+                                                <span class="item-nama">@item.Menu.Nama</span>
+                                                @if (item.Menu.MenuIngredients.Any())
+                                                {
+                                                    <span class="item-ing">@string.Join(" · ", item.Menu.MenuIngredients.Select(mi => $"{mi.Ingredient.Nama} {mi.Jumlah * item.Jumlah}{mi.Ingredient.Satuan}"))</span>
+                                                }
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                                <div class="card-actions">
+                                    <button class="btn-print"
+                                            onclick="printTicket(@order.Id, @order.TableNumber, '@order.NamaGuest', @System.Text.Json.JsonSerializer.Serialize(order.OrderItems.Select(oi => new { nama = oi.Menu.Nama, qty = oi.Jumlah }).ToList()), @order.IsTakeAway.ToString().ToLower())">
+                                        🖨️ Cetak
+                                    </button>
+                                    <form asp-action="AmbilOrder" asp-controller="Chef" method="post" style="flex:1;">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="orderId" value="@order.Id" />
+                                        <button type="submit" class="btn-ambil">👨‍🍳 Ambil & Masak</button>
+                                    </form>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+
+                @if (diprosesOrders.Any())
+                {
+                    <div class="section-title" style="margin-top:32px;">🔥 Sedang Dimasak</div>
+                    <div class="orders-grid">
+                        @foreach (var order in diprosesOrders)
+                        {
+                            <div class="order-card card-processing">
+                                <div class="cooking-bar"></div>
+                                <div class="order-card-header">
+                                    <div>
+                                        <span class="order-id">#@order.Id</span>
+                                        @if (order.IsTakeAway)
+                                        {
+                                            <span class="order-meta">
+                                                <span class="badge-takeaway">🥡 Take Away</span>
+                                                @order.NamaGuest
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="order-meta">Meja @order.TableNumber · @order.NamaGuest</span>
+                                        }
+                                    </div>
+                                    <div class="order-header-right">
+                                        <span class="badge badge-diproses">Dimasak</span>
+                                        <span class="order-time">@order.CreatedAt.ToString("HH:mm")</span>
+                                    </div>
+                                </div>
+                                <div class="order-items">
+                                    @foreach (var item in order.OrderItems)
+                                    {
+                                        <div class="item-row">
+                                            <span class="item-qty qty-diproses">×@item.Jumlah</span>
+                                            <div class="item-detail">
+                                                <span class="item-nama">@item.Menu.Nama</span>
+                                                @if (item.Menu.MenuIngredients.Any())
+                                                {
+                                                    <span class="item-ing">@string.Join(" · ", item.Menu.MenuIngredients.Select(mi => $"{mi.Ingredient.Nama} {mi.Jumlah * item.Jumlah}{mi.Ingredient.Satuan}"))</span>
+                                                }
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                                <div class="card-actions">
+                                    <button class="btn-print"
+                                            onclick="printTicket(@order.Id, @order.TableNumber, '@order.NamaGuest', @System.Text.Json.JsonSerializer.Serialize(order.OrderItems.Select(oi => new { nama = oi.Menu.Nama, qty = oi.Jumlah }).ToList()), @order.IsTakeAway.ToString().ToLower())">
+                                        🖨️ Cetak
+                                    </button>
+                                    <button class="btn-selesai"
+                                            onclick="openSelesaiModal(@order.Id, @order.TableNumber, '@order.NamaGuest', @System.Text.Json.JsonSerializer.Serialize(order.OrderItems.Select(oi => new { nama = oi.Menu.Nama, qty = oi.Jumlah }).ToList()), @order.IsTakeAway.ToString().ToLower())">
+                                        ✅ Tandai Selesai
+                                    </button>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            }
+        </main>
+    </div>
+
+    <!-- MODAL SELESAI -->
+    <div class="modal-overlay" id="modalSelesai">
+        <div class="modal-box" style="width:500px;">
+            <div class="modal-header">
+                <div class="modal-header-left">
+                    <div class="modal-header-icon">✅</div>
+                    <span>Konfirmasi Selesai Masak</span>
+                </div>
+                <button class="modal-close" onclick="closeModal('modalSelesai')">✕</button>
+            </div>
+            <div class="modal-body">
+                <form asp-action="KonfirmasiSelesai" asp-controller="Chef" method="post" id="formSelesai">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="orderId" id="selesaiOrderId" />
+                    <input type="hidden" id="tiketDataHidden" />
+                    <p style="font-size:0.82rem;color:#64748b;margin:0 0 12px;">Ingredients yang digunakan:</p>
+                    <div id="ingredientsContainer"></div>
+                    <button type="button" class="btn-add-ing" onclick="tambahIngredientRow()">+ Tambah Ingredient</button>
+                    <div class="modal-actions">
+                        <button type="button" class="btn-secondary" onclick="closeModal('modalSelesai')">Batal</button>
+                        <button type="button" class="btn-primary" onclick="submitSelesai()">✅ Konfirmasi Selesai</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL TIKET -->
+    <div class="modal-overlay" id="modalTiket">
+        <div class="modal-box" style="width:340px;">
+            <div class="modal-header">
+                <div class="modal-header-left">
+                    <div class="modal-header-icon">🖨️</div>
+                    <span>Tiket Pesanan</span>
+                </div>
+                <button class="modal-close" onclick="closeModal('modalTiket')">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="tiket" id="tiketContent"></div>
+                <div class="modal-actions">
+                    <button class="btn-secondary" onclick="closeModal('modalTiket')">Tutup</button>
+                    <button class="btn-primary" onclick="window.print()">🖨️ Cetak</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Template ingredient row -->
+    <template id="ingredientRowTemplate">
+        <div class="ing-row">
+            <select name="ingredientIds" class="ing-select" required>
+                <option value="">-- Pilih Ingredient --</option>
+                @foreach (var ing in allIngredients)
+                {
+                    <option value="@ing.Id">@ing.Nama (@ing.Satuan) — stok: @ing.Stok.ToString("N1")</option>
+                }
+            </select>
+            <input type="number" name="jumlahIngredients" class="ing-jumlah" min="0" step="0.1" placeholder="Jml" required />
+            <button type="button" class="ing-remove" onclick="this.parentElement.remove()">✕</button>
+        </div>
+    </template>
+
+    <style>
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: #f1f5f9;
+            color: #1e293b;
+        }
+
+        .layout {
+            display: flex;
+            min-height: 100vh;
+        }
+
+        /* SIDEBAR */
+        .sidebar {
+            width: 220px;
+            background: #0f2d1f;
+            border-right: 1px solid #0f2d1f;
+            display: flex;
+            flex-direction: column;
+            padding: 24px 16px;
+            position: fixed;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            z-index: 100;
+        }
+
+        .sidebar-brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding-bottom: 24px;
+            border-bottom: 1px solid #f1f5f9;
+            margin-bottom: 24px;
+        }
+
+        .brand-icon {
+            width: 40px;
+            height: 40px;
+            background: #198754;
+            color: #fff;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 1.1rem;
+        }
+
+        .brand-name {
+            font-weight: 800;
+            font-size: 1rem;
+            color: #fff;
+        }
+
+        .brand-role {
+            font-size: 0.72rem;
+            color: #94a3b8;
+            font-weight: 500;
+        }
+
+        .sidebar-nav {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .nav-link {
+            padding: 10px 14px;
+            border-radius: 10px;
+            color: #64748b;
+            text-decoration: none;
+            font-size: 0.88rem;
+            font-weight: 600;
+            transition: all 0.15s;
+        }
+
+            .nav-link:hover {
+                background: #f8fafc;
+                color: #1e293b;
+            }
+
+            .nav-link.active {
+                box-shadow: 0 2px 8px rgba(25,135,84,0.4);
+                color: #4ade80;
+            }
+
+        .sidebar-bottom {
+            padding-top: 16px;
+            border-top: 1px solid #0f2d1f;
+        }
+
+        .btn-logout {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            background: #fff;
+            color: #64748b;
+            font-size: 0.88rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s;
+            font-family: 'Plus Jakarta Sans',sans-serif;
+        }
+
+            .btn-logout:hover {
+                background: #fef2f2;
+                color: #dc2626;
+                border-color: #fecaca;
+            }
+
+        /* MAIN */
+        .main {
+            margin-left: 220px;
+            flex: 1;
+            padding: 32px;
+        }
+
+        /* TOPBAR */
+        .topbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 28px;
+        }
+
+        .page-title {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: #0f172a;
+        }
+
+        .page-sub {
+            font-size: 0.82rem;
+            color: #94a3b8;
+            margin-top: 2px;
+        }
+
+        .auto-refresh-badge {
+            background: #f0fdf4;
+            color: #166534;
+            border: 1px solid #bbf7d0;
+            border-radius: 20px;
+            padding: 6px 14px;
+            font-size: 0.78rem;
+            font-weight: 600;
+        }
+
+        /* ALERTS */
+        .alert {
+            padding: 12px 16px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            font-size: 0.88rem;
+            font-weight: 600;
+        }
+
+        .alert-success {
+            background: #f0fdf4;
+            color: #166534;
+            border: 1px solid #bbf7d0;
+        }
+
+        /* STATS */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3,1fr);
+            gap: 16px;
+            margin-bottom: 32px;
+        }
+
+        .stat-card {
+            background: #fff;
+            border-radius: 14px;
+            padding: 20px;
+            border: 1px solid #e2e8f0;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            transition: transform 0.15s,box-shadow 0.15s;
+        }
+
+            .stat-card:hover {
+                transform: translateY(-2px);
+                box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+            }
+
+        .stat-top {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            flex: 1;
+        }
+
+        .stat-label {
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .stat-icon {
+            width: 40px;
+            height: 40px;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            flex-shrink: 0;
+        }
+
+            .stat-icon.orange {
+                background: #fff7ed;
+            }
+
+            .stat-icon.blue {
+                background: #eff6ff;
+            }
+
+            .stat-icon.green {
+                background: #f0fdf4;
+            }
+
+        .stat-num {
+            font-size: 2rem;
+            font-weight: 800;
+            line-height: 1;
+            margin-top: 4px;
+        }
+
+        .orange-num {
+            color: #f97316;
+        }
+
+        .blue-num {
+            color: #3b82f6;
+        }
+
+        .green-num {
+            color: #198754;
+        }
+
+        .stat-sub {
+            font-size: 0.72rem;
+            color: #94a3b8;
+            margin-top: 2px;
+        }
+
+        /* SECTION TITLE */
+        .section-title {
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            color: #94a3b8;
+            margin-bottom: 14px;
+        }
+
+        /* EMPTY */
+        .empty-state {
+            text-align: center;
+            padding: 5rem 2rem;
+            color: #94a3b8;
+        }
+
+            .empty-state h3 {
+                font-size: 1.2rem;
+                margin: 12px 0 4px;
+                color: #64748b;
+            }
+
+            .empty-state p {
+                margin: 0;
+                font-size: 0.9rem;
+            }
+
+        /* ORDERS GRID */
+        .orders-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill,minmax(300px,1fr));
+            gap: 16px;
+        }
+
+        .order-card {
+            background: #fff;
+            border-radius: 14px;
+            border: 2px solid;
+            overflow: hidden;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+            transition: transform 0.2s,box-shadow 0.2s;
+        }
+
+            .order-card:hover {
+                transform: translateY(-3px);
+                box-shadow: 0 8px 24px rgba(0,0,0,0.1);
+            }
+
+        .card-pending {
+            border-color: #fed7aa;
+        }
+
+        .card-processing {
+            border-color: #bfdbfe;
+        }
+
+        .cooking-bar {
+            height: 3px;
+            background: linear-gradient(90deg,#3b82f6,#6366f1,#3b82f6);
+            background-size: 200% 100%;
+            animation: cookingBar 1.5s linear infinite;
+        }
+
+        @@keyframes cookingBar {
+            0% {
+                background-position: 0%
+            }
+
+            100% {
+                background-position: 200%
+            }
+        }
+
+        .order-card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding: 16px 16px 10px;
+        }
+
+        .order-id {
+            font-size: 1.1rem;
+            font-weight: 800;
+            color: #0f172a;
+            display: block;
+        }
+
+        .order-meta {
+            font-size: 0.76rem;
+            color: #94a3b8;
+            margin-top: 4px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        /* Badge Take Away di card */
+        .badge-takeaway {
+            background: #f0fdf4;
+            color: #166534;
+            border: 1px solid #bbf7d0;
+            border-radius: 20px;
+            padding: 2px 8px;
+            font-size: 0.68rem;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .order-header-right {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 4px;
+        }
+
+        .order-time {
+            font-size: 0.72rem;
+            color: #94a3b8;
+        }
+
+        .badge {
+            padding: 3px 10px;
+            border-radius: 20px;
+            font-size: 0.68rem;
+            font-weight: 700;
+        }
+
+        .badge-pending {
+            background: #fff7ed;
+            color: #c2410c;
+            border: 1px solid #fed7aa;
+        }
+
+        .badge-diproses {
+            background: #eff6ff;
+            color: #1d4ed8;
+            border: 1px solid #bfdbfe;
+        }
+
+        /* ORDER ITEMS */
+        .order-items {
+            background: #f8fafc;
+            margin: 0 12px;
+            border-radius: 12px;
+            padding: 8px 12px;
+        }
+
+        .item-row {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            padding: 6px 0;
+            border-bottom: 1px solid #f1f5f9;
+        }
+
+            .item-row:last-child {
+                border-bottom: none;
+            }
+
+        .item-qty {
+            font-weight: 800;
+            font-size: 0.85rem;
+            min-width: 30px;
+            text-align: center;
+            padding: 2px 6px;
+            border-radius: 6px;
+            flex-shrink: 0;
+        }
+
+        .qty-pending {
+            color: #c2410c;
+            background: #fff7ed;
+        }
+
+        .qty-diproses {
+            color: #1d4ed8;
+            background: #eff6ff;
+        }
+
+        .item-detail {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .item-nama {
+            font-weight: 600;
+            color: #1e293b;
+            font-size: 0.88rem;
+            display: block;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .item-ing {
+            font-size: 0.7rem;
+            color: #94a3b8;
+            display: block;
+            margin-top: 2px;
+        }
+
+        /* CARD ACTIONS */
+        .card-actions {
+            display: flex;
+            gap: 8px;
+            padding: 12px;
+            border-top: 1px solid #f1f5f9;
+            margin-top: 12px;
+        }
+
+        .btn-print {
+            background: #fff;
+            border: 1px solid #e2e8f0;
+            color: #64748b;
+            border-radius: 10px;
+            padding: 9px 14px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.15s;
+            font-family: 'Plus Jakarta Sans',sans-serif;
+        }
+
+            .btn-print:hover {
+                background: #f8fafc;
+                border-color: #cbd5e1;
+                color: #1e293b;
+            }
+
+        .btn-ambil {
+            width: 100%;
+            background: #f97316;
+            border: none;
+            color: #fff;
+            border-radius: 10px;
+            padding: 11px;
+            font-weight: 700;
+            font-size: 0.88rem;
+            cursor: pointer;
+            transition: 0.15s;
+            font-family: 'Plus Jakarta Sans',sans-serif;
+        }
+
+            .btn-ambil:hover {
+                background: #ea6c00;
+            }
+
+        .btn-selesai {
+            flex: 1;
+            background: #198754;
+            border: none;
+            color: #fff;
+            border-radius: 10px;
+            padding: 11px;
+            font-weight: 700;
+            font-size: 0.88rem;
+            cursor: pointer;
+            transition: 0.15s;
+            font-family: 'Plus Jakarta Sans',sans-serif;
+        }
+
+            .btn-selesai:hover {
+                background: #157347;
+            }
+
+        /* MODAL */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(15,23,42,0.5);
+            z-index: 999;
+            justify-content: center;
+            align-items: center;
+            backdrop-filter: blur(3px);
+        }
+
+            .modal-overlay.active {
+                display: flex;
+            }
+
+        .modal-box {
+            background: #fff;
+            border-radius: 20px;
+            max-width: 95vw;
+            max-height: 90vh;
+            overflow-y: auto;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.15);
+            animation: slideUp 0.2s ease;
+        }
+
+        @@keyframes slideUp {
+            from {
+                transform: translateY(16px);
+                opacity: 0
+            }
+
+            to {
+                transform: translateY(0);
+                opacity: 1
+            }
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px 24px;
+            border-bottom: 1px solid #f1f5f9;
+            font-weight: 700;
+            font-size: 1rem;
+            color: #0f172a;
+        }
+
+        .modal-header-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .modal-header-icon {
+            width: 36px;
+            height: 36px;
+            background: #f8fafc;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.1rem;
+            border: 1px solid #e2e8f0;
+        }
+
+        .modal-close {
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+            background: #f8fafc;
+            color: #94a3b8;
+            cursor: pointer;
+            font-size: 0.82rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: 0.15s;
+        }
+
+            .modal-close:hover {
+                background: #fef2f2;
+                color: #dc2626;
+                border-color: #fecaca;
+            }
+
+        .modal-body {
+            padding: 24px;
+        }
+
+        .modal-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+            padding-top: 16px;
+            border-top: 1px solid #f1f5f9;
+        }
+
+        .btn-secondary {
+            flex: 1;
+            padding: 11px;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 10px;
+            background: #fff;
+            color: #64748b;
+            font-weight: 600;
+            font-size: 0.9rem;
+            cursor: pointer;
+            font-family: 'Plus Jakarta Sans',sans-serif;
+            transition: 0.15s;
+        }
+
+            .btn-secondary:hover {
+                background: #f8fafc;
+            }
+
+        .btn-primary {
+            flex: 2;
+            padding: 11px;
+            border: none;
+            border-radius: 10px;
+            background: #198754;
+            color: #fff;
+            font-weight: 700;
+            font-size: 0.9rem;
+            cursor: pointer;
+            font-family: 'Plus Jakarta Sans',sans-serif;
+            transition: 0.15s;
+        }
+
+            .btn-primary:hover {
+                background: #157347;
+            }
+
+        /* INGREDIENT ROWS */
+        .btn-add-ing {
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            color: #166534;
+            border-radius: 8px;
+            padding: 8px 14px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            margin-top: 8px;
+            cursor: pointer;
+            font-family: 'Plus Jakarta Sans',sans-serif;
+        }
+
+            .btn-add-ing:hover {
+                background: #dcfce7;
+            }
+
+        .ing-row {
+            display: grid;
+            grid-template-columns: 1fr 80px 32px;
+            gap: 8px;
+            align-items: center;
+            margin-bottom: 8px;
+            width: 100%;
+        }
+
+        .ing-select {
+            width: 100%;
+            padding: 8px 10px;
+            background: #fff;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 8px;
+            color: #1e293b;
+            font-size: 0.82rem;
+            font-family: 'Plus Jakarta Sans',sans-serif;
+        }
+
+        .ing-jumlah {
+            width: 100%;
+            padding: 8px;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 8px;
+            font-size: 0.82rem;
+            font-family: 'Plus Jakarta Sans',sans-serif;
+            color: #1e293b;
+        }
+
+        .ing-remove {
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            color: #ef4444;
+            width: 32px;
+            height: 34px;
+            border-radius: 8px;
+            font-size: 0.8rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            cursor: pointer;
+        }
+
+            .ing-remove:hover {
+                background: #fee2e2;
+            }
+
+        /* TIKET */
+        .tiket {
+            background: #fff;
+            border-radius: 10px;
+            padding: 18px;
+            font-family: 'Courier New',monospace;
+            font-size: 0.82rem;
+            line-height: 1.7;
+            border: 1px dashed #e2e8f0;
+        }
+
+        .tiket-header {
+            text-align: center;
+            margin-bottom: 10px;
+        }
+
+        .tiket-title {
+            font-size: 1rem;
+            font-weight: bold;
+            letter-spacing: 1px;
+        }
+
+        .tiket-divider {
+            border: none;
+            border-top: 1px dashed #cbd5e1;
+            margin: 8px 0;
+        }
+
+        .tiket-row {
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .tiket-item {
+            display: flex;
+            gap: 8px;
+            padding: 3px 0;
+        }
+
+        .tiket-qty {
+            font-weight: bold;
+            min-width: 28px;
+        }
+
+        .tiket-footer {
+            text-align: center;
+            margin-top: 10px;
+            font-size: 0.75rem;
+            color: #94a3b8;
+        }
+
+        @@media print {
+            body > * {
+                display: none !important;
+            }
+
+            #modalTiket {
+                display: block !important;
+                position: static !important;
+                background: none !important;
+            }
+
+                #modalTiket .modal-box {
+                    display: block !important;
+                    box-shadow: none !important;
+                    border: none !important;
+                    background: #fff !important;
+                    animation: none !important;
+                }
+
+                #modalTiket .modal-header,
+                #modalTiket .modal-actions {
+                    display: none !important;
+                }
+
+                #modalTiket .tiket {
+                    display: block !important;
+                }
+        }
+    </style>
+
+    <script>
+        setInterval(() => {
+            if (!document.querySelector('.modal-overlay.active')) location.reload();
+            document.getElementById('lastUpdate').textContent =
+                '🔄 Diperbarui: ' + new Date().toLocaleTimeString('id-ID');
+        }, 6000);
+
+        const toast = document.querySelector('.alert-success');
+        if (toast) setTimeout(() => toast.remove(), 4000);
+
+        function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+        document.querySelectorAll('.modal-overlay').forEach(o => {
+            o.addEventListener('click', e => { if (e.target === o) o.classList.remove('active'); });
+        });
+
+        // isTakeAway ditambahkan sebagai parameter ke-5
+        function openSelesaiModal(orderId, tableNumber, namaGuest, items, isTakeAway = false) {
+            document.getElementById('selesaiOrderId').value = orderId;
+            document.getElementById('tiketDataHidden').value = JSON.stringify({
+                orderId, tableNumber, namaGuest, items, isTakeAway
+            });
+            document.getElementById('ingredientsContainer').innerHTML =
+                '<div style="color:#94a3b8;font-size:0.82rem;padding:8px 0;">Memuat ingredients...</div>';
+            document.getElementById('modalSelesai').classList.add('active');
+
+            fetch(`/Chef/DefaultIngredients?orderId=${orderId}`)
+                .then(r => r.json())
+                .then(ingredients => {
+                    const container = document.getElementById('ingredientsContainer');
+                    container.innerHTML = '';
+                    if (!ingredients.length) {
+                        container.innerHTML = '<div style="color:#94a3b8;font-size:0.82rem;padding:8px 0;">Tidak ada default ingredient.</div>';
+                        return;
+                    }
+                    ingredients.forEach(ing => container.appendChild(buatIngredientRow(ing.ingredientId, ing.totalJumlah)));
+                });
+        }
+
+        function buatIngredientRow(selectedId = '', jumlah = '') {
+            const clone = document.getElementById('ingredientRowTemplate').content.cloneNode(true);
+            const row   = clone.querySelector('.ing-row');
+            if (selectedId) row.querySelector('.ing-select').value = selectedId;
+            if (jumlah)     row.querySelector('.ing-jumlah').value = jumlah;
+            return row;
+        }
+
+        function tambahIngredientRow() {
+            document.getElementById('ingredientsContainer').appendChild(buatIngredientRow());
+        }
+
+        function submitSelesai() {
+            const tiketRaw = document.getElementById('tiketDataHidden').value;
+            if (tiketRaw) sessionStorage.setItem('chef_tiket_pending', tiketRaw);
+            document.getElementById('formSelesai').submit();
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const pending    = sessionStorage.getItem('chef_tiket_pending');
+            const hasSuccess = document.querySelector('.alert-success');
+            if (pending && hasSuccess) {
+                sessionStorage.removeItem('chef_tiket_pending');
+                const d = JSON.parse(pending);
+                autoPrintTiket(d.orderId, d.tableNumber, d.namaGuest, d.items, d.isTakeAway);
+            }
+        });
+
+        function autoPrintTiket(orderId, tableNumber, namaGuest, items, isTakeAway = false) {
+            buatKontenTiket(orderId, tableNumber, namaGuest, items, isTakeAway);
+            setTimeout(() => window.print(), 400);
+        }
+
+        function buatKontenTiket(orderId, tableNumber, namaGuest, items, isTakeAway = false) {
+            const now = new Date();
+            const jam = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+            const tgl = now.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
+
+            // Baris meja: kalau take away tampilkan "Take Away", kalau dine-in tampilkan nomor meja
+            const mejaBaris = isTakeAway
+                ? `<div class="tiket-row"><span>Tipe</span><span>🥡 Take Away</span></div>`
+                : `<div class="tiket-row"><span>Meja</span><span>${tableNumber}</span></div>`;
+
+            // Footer: kasih tahu waiter beda untuk TA vs dine-in
+            const footer = isTakeAway
+                ? '— Panggil Nama Customer —'
+                : '— Untuk Waiter —';
+
+            document.getElementById('tiketContent').innerHTML = `
+                <div class="tiket-header">
+                    <div class="tiket-title">SAVORÉ KITCHEN</div>
+                    <div style="font-size:0.72rem;color:#94a3b8;">Kitchen Ticket</div>
+                </div>
+                <hr class="tiket-divider">
+                <div class="tiket-row"><span>Order</span><span>#${orderId}</span></div>
+                ${mejaBaris}
+                <div class="tiket-row"><span>Tamu</span><span>${namaGuest}</span></div>
+                <div class="tiket-row"><span>Waktu</span><span>${jam} · ${tgl}</span></div>
+                <hr class="tiket-divider">
+                <div style="font-weight:bold;margin-bottom:4px;">PESANAN:</div>
+                ${items.map(i => `<div class="tiket-item"><span class="tiket-qty">x${i.qty}</span><span>${i.nama}</span></div>`).join('')}
+                <hr class="tiket-divider">
+                <div class="tiket-footer">${footer}</div>
+            `;
+            document.getElementById('modalTiket').classList.add('active');
+        }
+
+        // printTicket sekarang juga nerima isTakeAway sebagai parameter ke-5
+        function printTicket(orderId, tableNumber, namaGuest, items, isTakeAway = false) {
+            buatKontenTiket(orderId, tableNumber, namaGuest, items, isTakeAway);
+        }
+    </script>
+
+</body>
+</html>

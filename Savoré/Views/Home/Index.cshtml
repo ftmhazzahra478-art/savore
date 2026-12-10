@@ -1,0 +1,416 @@
+﻿@{
+    ViewData["Title"] = "Home Page";
+    var guestNama = ViewBag.GuestNama as string;
+    var guestTable = ViewBag.GuestTable as string;
+    var sudahPilihMeja = !string.IsNullOrEmpty(guestNama) && !string.IsNullOrEmpty(guestTable);
+    var isMember = (bool)(ViewBag.IsMember ?? false);
+    var memberNama = ViewBag.MemberNama as string ?? "";
+}
+
+<div id="toast-notif" class="toast-notif d-none"></div>
+<form id="csrf-holder">@Html.AntiForgeryToken()</form>
+
+<!-- ===== HERO ===== -->
+<section style="background-image:url('img/background-1.jpg');background-repeat:no-repeat;background-size:cover;">
+    <div class="container-lg">
+        <div class="row">
+            <div class="col-lg-6 pt-5 mt-5 pb-5 mb-4">
+                <h2 class="display-1 lh-1">
+                    <span class="fw-bold text-success">Rasa Jepang Asli</span><br>
+                    <span class="fw-bold text-warning">Bikin Balik Lagi</span>
+                </h2>
+                <p class="fs-4 text-dark mt-3">Masakan Jepang autentik dengan rasa segar yang bikin ketagihan.</p>
+                <div class="d-flex gap-3">
+                    @if (sudahPilihMeja)
+                    {
+                        <a href="/Menu" class="btn btn-success text-uppercase fs-6 rounded-pill px-4 py-3 mt-3">
+                            Lihat Menu
+                        </a>
+                    }
+                    else
+                    {
+                        <button onclick="openLogin()" class="btn btn-success text-uppercase fs-6 rounded-pill px-4 py-3 mt-3">
+                            Pesan Sekarang
+                        </button>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="row row-cols-1 row-cols-sm-3 row-cols-lg-3 g-0 justify-content-center">
+        <div class="col d-flex">
+            <div class="card border-0 bg-primary rounded-0 p-4 text-light h-100 w-100">
+                <div class="row align-items-center h-100">
+                    <div class="col-md-3 text-center"><svg width="60" height="60"><use xlink:href="#fresh"></use></svg></div>
+                    <div class="col-md-9">
+                        <div class="card-body p-0">
+                            <h5 class="text-light">Cita Rasa Jepang Autentik</h5>
+                            <p class="card-text">Kami menyajikan masakan Jepang berkualitas dengan resep tradisional dan sentuhan modern.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col d-flex">
+            <div class="card border-0 bg-secondary rounded-0 p-4 text-light h-100 w-100">
+                <div class="row align-items-center h-100">
+                    <div class="col-md-3 text-center"><svg width="60" height="60"><use xlink:href="#organic"></use></svg></div>
+                    <div class="col-md-9">
+                        <div class="card-body p-0">
+                            <h5 class="text-light">Berbahan Alami & Organik</h5>
+                            <p class="card-text">Disajikan dari bahan alami demi cita rasa Jepang yang murni.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col d-flex">
+            <div class="card border-0 bg-danger rounded-0 p-4 text-light h-100 w-100">
+                <div class="row align-items-center h-100">
+                    <div class="col-md-3 text-center"><svg width="60" height="60"><use xlink:href="#delivery"></use></svg></div>
+                    <div class="col-md-9">
+                        <div class="card-body p-0">
+                            <h5 class="text-light">Bebas Biaya Antar</h5>
+                            <p class="card-text">Nikmati hidangan Jepang favorit tanpa tambahan ongkir.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ===== ABOUT ===== -->
+<section class="py-5" id="about">
+    <div class="container py-4">
+        <div class="text-center mb-5">
+            <span style="font-size:0.75rem;font-weight:700;letter-spacing:4px;text-transform:uppercase;color:#198754;">Cerita Kita</span>
+            <h2 class="mt-2 fw-bold" style="font-size:2.4rem;">Kenapa Savore?</h2>
+            <div style="width:40px;height:3px;background:#198754;margin:12px auto 0;border-radius:2px;"></div>
+        </div>
+        <div class="row g-5 align-items-center">
+            <div class="col-lg-5">
+                <div class="row g-2">
+                    <div class="col-7">
+                        <img src="img/about1.png" class="img-fluid w-100" style="border-radius:16px;height:260px;object-fit:cover;" alt="">
+                    </div>
+                    <div class="col-5 d-flex flex-column gap-2">
+                        <img src="img/about2.png" class="img-fluid w-100" style="border-radius:16px;height:125px;object-fit:cover;" alt="">
+                        <img src="img/about3.png" class="img-fluid w-100" style="border-radius:16px;height:125px;object-fit:cover;" alt="">
+                    </div>
+                    <div class="col-12">
+                        <img src="img/about4.png" class="img-fluid w-100" style="border-radius:16px;height:160px;object-fit:cover;" alt="">
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-7 ps-lg-5">
+                <p style="font-size:0.78rem;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:#6c757d;">Sejak 2009</p>
+                <h3 class="fw-bold mb-3" style="font-size:1.9rem;line-height:1.3;">
+                    Masakan Jepang autentik,<br><span style="color:#198754;">langsung di mejamu.</span>
+                </h3>
+                <p class="text-muted mb-4" style="font-size:0.97rem;line-height:1.8;">
+                    Savore lahir dari kecintaan pada kuliner Jepang yang sesungguhnya — bahan segar, teknik tradisional, dan rasa yang tidak pernah kompromi.
+                </p>
+                <div class="d-flex flex-column gap-3 mb-5">
+                    <div class="d-flex align-items-start gap-3">
+                        <div style="min-width:40px;height:40px;background:#f0fdf4;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.1rem;">🌿</div>
+                        <div><div class="fw-bold" style="font-size:0.95rem;">Bahan Alami & Segar</div><div class="text-muted" style="font-size:0.85rem;">Dipilih setiap hari dari pemasok terpercaya.</div></div>
+                    </div>
+                    <div class="d-flex align-items-start gap-3">
+                        <div style="min-width:40px;height:40px;background:#f0fdf4;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.1rem;">👨‍🍳</div>
+                        <div><div class="fw-bold" style="font-size:0.95rem;">Chef Berpengalaman</div><div class="text-muted" style="font-size:0.85rem;">Dimasak oleh chef yang terlatih di Jepang.</div></div>
+                    </div>
+                    <div class="d-flex align-items-start gap-3">
+                        <div style="min-width:40px;height:40px;background:#f0fdf4;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:1.1rem;">🚚</div>
+                        <div><div class="fw-bold" style="font-size:0.95rem;">Bebas Ongkir</div><div class="text-muted" style="font-size:0.85rem;">Nikmati tanpa khawatir biaya pengiriman.</div></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- ===== MODAL PILIH MEJA ===== -->
+@if ((bool)(ViewBag.ShowPilihMeja ?? false))
+{
+    <div id="modalPilihMeja" style="display:flex;position:fixed;inset:0;background:rgba(10,15,30,0.88);justify-content:center;align-items:center;z-index:2000;backdrop-filter:blur(6px);">
+        <div class="pm-card">
+            <div class="text-center mb-4">
+                <div style="font-size:2.5rem">🍽️</div>
+                <h5 class="mt-2 mb-1" style="color:#111;font-weight:700;">Pilih Meja</h5>
+                <p style="color:#6b7280;font-size:0.85rem;margin:0;">
+                    Halo <strong style="color:#198754;">@memberNama</strong>! Pilih nomor mejamu.
+                </p>
+            </div>
+            <form asp-controller="Order" asp-action="PilihMeja" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="Nama" value="@memberNama" />
+                <input class="pm-input" type="number" name="tableNumber" placeholder="Nomor meja (1-20)" min="1" max="20" required autofocus />
+                <button type="submit" class="pm-btn">Duduk di sini →</button>
+            </form>
+        </div>
+    </div>
+}
+
+<!-- === BAGIAN BERI RATING === -->
+<div class="rating-section" style="margin-top: 40px; padding: 30px; background: #f8fafc; border-radius: 16px; text-align: center;">
+    <h2 style="margin-bottom: 8px;">⭐ Beri Rating Kami</h2>
+    <p style="color: #64748b; margin-bottom: 20px;">Masukkan Rating Token dari struk pembayaran Anda</p>
+
+    <div style="max-width: 380px; margin: 0 auto;">
+        <input type="text" id="ratingTokenInput"
+               placeholder="Masukkan 8 karakter Rating Token"
+               maxlength="8"
+               style="width: 100%; padding: 14px; font-size: 1.1rem; text-align: center; border: 2px solid #e2e8f0; border-radius: 10px; margin-bottom: 12px; text-transform: uppercase;">
+
+        <button onclick="cekRatingToken()"
+                style="width: 100%; padding: 14px; background: #198754; color: white; border: none; border-radius: 10px; font-size: 1.1rem; font-weight: 600; cursor: pointer;">
+            Lanjut Beri Rating →
+        </button>
+    </div>
+
+    <div id="ratingMessage" style="margin-top: 12px; font-size: 0.95rem;"></div>
+</div>
+
+<!-- ================== RATING SUMMARY ================== -->
+<!-- ================== RATING SUMMARY ================== -->
+<!-- ================== RATING SUMMARY ================== -->
+@{
+    decimal avgRating = (decimal)(ViewBag.AverageRating ?? 0.0);
+    int totalReviews = ViewBag.TotalReviews ?? 0;
+}
+
+<div class="rating-summary text-center my-5">
+    <h4 class="mb-3">Apa Kata Pelanggan Kami?</h4>
+
+    <div class="d-flex justify-content-center align-items-center gap-3 mb-2">
+        <!-- Bintang Rating -->
+        <div class="star-rating" style="font-size: 2.8rem; color: #ffc107;">
+            @for (int i = 1; i <= 5; i++)
+            {
+                if (i <= Math.Floor(avgRating))
+                {
+                    <i class="fas fa-star"></i>
+                }
+                else if ((decimal)i - 0.5m <= avgRating)
+                {
+                    <i class="fas fa-star-half-alt"></i>
+                }
+                else
+                {
+                    <i class="far fa-star"></i>
+                }
+            }
+        </div>
+
+        <div>
+            <h2 class="mb-0 fw-bold text-warning">@avgRating</h2>
+            <small class="text-muted">dari 5</small>
+        </div>
+    </div>
+
+    <p class="text-muted fs-5">
+        Berdasarkan <strong>@totalReviews</strong> ulasan pelanggan
+    </p>
+
+    @if (totalReviews > 0)
+    {
+        <a href="@Url.Action("Reviews", "Rating")" class="btn btn-outline-primary">
+            Lihat Semua Ulasan
+        </a>
+    }
+</div>
+<style>
+    .toast-notif {
+        position: fixed;
+        top: 72px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 9999;
+        padding: 10px 22px;
+        border-radius: 8px;
+        font-weight: 600;
+        font-size: 0.88rem;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.25);
+        animation: fadeInDown 0.3s ease;
+        white-space: nowrap;
+    }
+
+    .toast-success {
+        background: #14532d;
+        color: #86efac;
+        border: 1px solid #22c55e;
+    }
+
+    .toast-error {
+        background: #7f1d1d;
+        color: #fecaca;
+        border: 1px solid #dc2626;
+    }
+
+    @@keyframes fadeInDown {
+        from {
+            opacity: 0;
+            top: 55px
+        }
+
+        to {
+            opacity: 1;
+            top: 72px
+        }
+    }
+
+    @@keyframes popIn {
+        from {
+            transform: scale(0.85);
+            opacity: 0
+        }
+
+        to {
+            transform: scale(1);
+            opacity: 1
+        }
+    }
+
+    .pm-card {
+        background: #ffffff;
+        padding: 32px;
+        border-radius: 20px;
+        width: 100%;
+        max-width: 360px;
+        margin: 16px;
+        border: 1px solid #e5e7eb;
+        box-shadow: 0 20px 50px rgba(0,0,0,0.15);
+        animation: popIn 0.25s ease;
+    }
+
+    .pm-input {
+        width: 100%;
+        padding: 12px 16px;
+        margin-bottom: 14px;
+        background: rgba(0,0,0,0.3);
+        border: 1px solid rgba(255,255,255,0.1);
+        border-radius: 10px;
+        color: #fff;
+        font-size: 1rem;
+        display: block;
+        box-sizing: border-box;
+        text-align: center;
+        letter-spacing: 2px;
+    }
+
+        .pm-input:focus {
+            outline: none;
+            border-color: #198754;
+        }
+
+        .pm-input::placeholder {
+            color: #475569;
+            letter-spacing: 0;
+        }
+
+    .pm-btn {
+        width: 100%;
+        padding: 12px;
+        border: none;
+        border-radius: 10px;
+        background: #198754;
+        color: #fff;
+        font-weight: 700;
+        font-size: 0.95rem;
+        cursor: pointer;
+        transition: 0.2s;
+    }
+
+        .pm-btn:hover {
+            background: #157347;
+        }
+</style>
+
+@section Scripts {
+    <script>
+        function showToast(msg, type = 'success') {
+            const t = document.getElementById('toast-notif');
+            t.textContent = (type === 'success' ? '✅ ' : '❌ ') + msg;
+            t.className = `toast-notif toast-${type}`;
+            t.classList.remove('d-none');
+            clearTimeout(t._timer);
+            t._timer = setTimeout(() => t.classList.add('d-none'), 2800);
+        }
+
+        function showAuthMsg(boxId, type, msg) {
+            document.querySelectorAll('.auth-alert').forEach(el => el.remove());
+            const div = document.createElement('div');
+            div.className = 'auth-alert';
+            div.style.cssText = `padding:10px 14px;border-radius:10px;font-size:0.85rem;font-weight:600;margin-bottom:14px;
+                ${type === 'success'
+                    ? 'background:#f0fdf4;color:#166534;border:1px solid #bbf7d0;'
+                    : 'background:#fef2f2;color:#dc2626;border:1px solid #fecaca;'}`;
+            div.textContent = (type === 'success' ? '✅ ' : '❌ ') + msg;
+            const box = document.getElementById(boxId);
+            if (box) box.insertBefore(div, box.firstChild);
+        }
+                function cekRatingToken() {
+            const tokenInput = document.getElementById('ratingTokenInput').value.trim().toUpperCase();
+            const messageEl = document.getElementById('ratingMessage');
+
+            if (tokenInput.length !== 8) {
+                messageEl.innerHTML = `<span style="color:#dc2626;">⚠️ Rating Token harus 8 karakter!</span>`;
+                return;
+            }
+
+            // Cek ke backend apakah token valid
+            fetch(`/Rating/CekToken?token=${tokenInput}`)
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        // Simpan token ke sessionStorage supaya bisa dipakai di halaman rating
+                        sessionStorage.setItem('ratingToken', tokenInput);
+
+                        messageEl.innerHTML = `<span style="color:#16a34a;">✅ Token valid! Mengarahkan...</span>`;
+
+                        // Redirect ke halaman rating
+                               setTimeout(() => {
+                                    window.location.href = '/Rating/Index?token=' + tokenInput;
+                                }, 800);
+                    } else {
+                        messageEl.innerHTML = `<span style="color:#dc2626;">❌ Token tidak valid atau sudah digunakan.</span>`;
+                    }
+                })
+                .catch(() => {
+                    messageEl.innerHTML = `<span style="color:#dc2626;">❌ Terjadi kesalahan. Coba lagi.</span>`;
+                });
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            @if (TempData["RegisterSuccess"] != null)
+            {
+                        <text>
+                        openLogin(); showMember();
+                        showAuthMsg('memberBox', 'success', '@Html.Raw(TempData["RegisterSuccess"])');
+                        </text>
+            }
+            @if (TempData["LoginError"] != null)
+            {
+                        <text>
+                        openLogin(); showMember();
+                        showAuthMsg('memberBox', 'error', '@Html.Raw(TempData["LoginError"])');
+                        </text>
+            }
+            @if (TempData["RegisterError"] != null)
+            {
+                        <text>
+                        openLogin(); showRegister();
+                        showAuthMsg('registerBox', 'error', '@Html.Raw(TempData["RegisterError"])');
+                        </text>
+            }
+            @if (TempData["GuestError"] != null)
+            {
+                        <text>
+                        openLogin(); showGuest();
+                        showAuthMsg('guestBox', 'error', '@Html.Raw(TempData["GuestError"])');
+                        </text>
+            }
+        });
+    </script>
+}

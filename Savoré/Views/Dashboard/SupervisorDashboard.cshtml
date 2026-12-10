@@ -1,0 +1,989 @@
+﻿@model Savoré.Controllers.SupervisorViewModel
+
+@{
+    ViewData["Title"] = "Beranda Supervisor";
+    Layout = null;
+    var activeTab = TempData["ActiveTab"]?.ToString() ?? "menu";
+}
+
+<div class="app-container">
+    <aside class="sidebar">
+        <div class="brand">Savoré<span>.</span></div>
+        <nav>
+            <div class="nav-item @(activeTab == "menu" ? "active" : "")" onclick="switchTab('menu', this)">🍽️ Menu</div>
+            <div class="nav-item @(activeTab == "ingredients" ? "active" : "")" onclick="switchTab('ingredients', this)">🧂 Bahan-bahan</div>
+        </nav>
+        <form asp-controller="Dashboard" asp-action="Logout" method="post" class="logout-form">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="btn-logout-minimal">
+                <span>Keluar</span>
+                <svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"></path></svg>
+            </button>
+        </form>
+    </aside>
+
+    <main class="main-content">
+        <header class="top-bar">
+            <div class="welcome">
+                <h1>Beranda Supervisor</h1>
+                <p>Kelola ketersediaan menu dan stok bahan baku hari ini.</p>
+            </div>
+            <button class="btn-add-main" onclick="document.getElementById('addSection').scrollIntoView({behavior: 'smooth'})">
+                + Tambah Data
+            </button>
+        </header>
+
+        @if (TempData["Message"] != null)
+        {
+            <div class="toast @(TempData["MessageType"]?.ToString() == "error" ? "error" : "success")">
+                @TempData["Message"]
+            </div>
+        }
+
+        @* --- TAB MENU --- *@
+        <div id="tab-menu" class="tab-content @(activeTab == "menu" ? "active" : "")">
+            <div class="user-grid">
+                @foreach (var menu in Model.Menus)
+                {
+                    <div class="user-card @(!menu.IsAvailable ? "inactive" : "")">
+                        <div class="user-card-header">
+                            @if (!string.IsNullOrEmpty(menu.FotoPath))
+                            {
+                                <img src="@menu.FotoPath" class="avatar-img" alt="@menu.Nama" />
+                            }
+                            else
+                            {
+                                <div class="avatar">🍽️</div>
+                            }
+                            <div class="user-info">
+                                <h3>@menu.Nama</h3>
+                                <span class="badge-role @(menu.Kategori == "Makanan" ? "makanan" : "minuman")">@menu.Kategori</span>
+                            </div>
+                            <div class="status-dot @(menu.IsAvailable ? "online" : "offline")"></div>
+                        </div>
+
+                        <div class="user-card-body">
+                            <div class="info-row">
+                                <span>Harga:</span>
+                                <strong>Rp @menu.Harga.ToString("N0")</strong>
+                            </div>
+                            <p class="desc-text">@(menu.Deskripsi ?? "Tidak ada deskripsi.")</p>
+                        </div>
+
+                        <div class="user-card-actions">
+                            <button class="action-btn" title="Edit" onclick="openEditMenu(@menu.Id, '@Html.Raw(menu.Nama.Replace("'", "\\'"))', @menu.Harga, '@menu.Kategori', '@Html.Raw((menu.Deskripsi ?? "").Replace("'", "\\'"))', @menu.IsAvailable.ToString().ToLower())">✏️</button>
+
+                            <form asp-action="DeleteMenu" asp-controller="Supervisor" method="post" style="display:inline;" onsubmit="return confirm('Hapus menu @menu.Nama?');">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@menu.Id" />
+                                <button type="submit" class="action-btn delete">🗑️</button>
+                            </form>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <section id="addSection" class="floating-form-card">
+                <h2>Tambah Menu Baru</h2>
+                <form id="formTambahMenu" asp-action="CreateMenu" asp-controller="Supervisor" method="post" enctype="multipart/form-data" class="modern-form" novalidate onsubmit="return validasiTambahMenu(event)">
+                    @Html.AntiForgeryToken()
+                    <div class="add-menu-grid">
+                        <div class="add-field">
+                            <input type="text" id="addNama" name="Nama" placeholder="Nama Menu" oninput="clearAddErr('errAddNama', this)" />
+                            <div class="add-err-msg" id="errAddNama">❌ Nama menu tidak boleh kosong</div>
+                        </div>
+                        <div class="add-field">
+                            <input type="number" id="addHarga" name="Harga" placeholder="Harga" min="1" oninput="clearAddErr('errAddHarga', this)" />
+                            <div class="add-err-msg" id="errAddHarga">❌ Harga harus diisi dan lebih dari 0</div>
+                        </div>
+                        <div class="add-field">
+                            <select id="addKategori" name="Kategori" onchange="clearAddErr('errAddKategori', this)">
+                                <option value="">-- Pilih Kategori --</option>
+                                <option value="Makanan">Makanan</option>
+                                <option value="Minuman">Minuman</option>
+                            </select>
+                            <div class="add-err-msg" id="errAddKategori">❌ Pilih kategori menu</div>
+                        </div>
+                        <div class="add-field">
+                            <input type="text" name="Deskripsi" placeholder="Deskripsi Singkat" />
+                        </div>
+                        <div class="add-field">
+                            <input type="file" name="Foto" accept="image/*" />
+                        </div>
+                        <div class="add-field">
+                            <button type="submit" class="btn-submit-gradient">Tambah Menu</button>
+                        </div>
+                    </div>
+                </form>
+            </section>
+        </div>
+
+        @* --- TAB INGREDIENTS --- *@
+        <div id="tab-ingredients" class="tab-content @(activeTab == "ingredients" ? "active" : "")">
+            <div class="user-grid">
+                @foreach (var ing in Model.Ingredients)
+                {
+                    var isLow = ing.Stok <= ing.StokMinimum;
+                    <div class="user-card @(isLow ? "warning-border" : "")">
+                        <div class="user-card-header">
+                            <div class="avatar" style="background: #f59e0b">🧂</div>
+                            <div class="user-info">
+                                <h3>@ing.Nama</h3>
+                                <span class="badge-role">@ing.Satuan</span>
+                            </div>
+                            <div class="status-dot @(isLow ? "offline" : "online")"></div>
+                        </div>
+
+                        <div class="user-card-body">
+                            <div class="info-row">
+                                <span>Stok:</span>
+                                <strong class="@(isLow ? "text-error" : "")">@ing.Stok.ToString("N1") @ing.Satuan</strong>
+                            </div>
+                            <div class="info-row">
+                                <span>Minimum:</span>
+                                <span>@ing.StokMinimum.ToString("N1")</span>
+                            </div>
+                        </div>
+
+                        <div class="user-card-actions">
+                            <button class="btn-primary-gradient small" onclick="openUpdateStok(@ing.Id, '@Html.Raw(ing.Nama.Replace("'", "\\'"))', @ing.Stok, '@ing.Satuan')">Update Stok</button>
+
+                            <form asp-action="DeleteIngredient" asp-controller="Supervisor" method="post" style="display:inline;" onsubmit="return confirm('Hapus bahan @ing.Nama?');">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@ing.Id" />
+                                <button type="submit" class="action-btn delete">🗑️</button>
+                            </form>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <section id="addIngredientSection" class="floating-form-card">
+                <h2>Tambah Bahan Baku Baru</h2>
+                <form id="formTambahBahan" asp-action="CreateIngredient" asp-controller="Supervisor" method="post" class="modern-form" novalidate onsubmit="return validasiTambahBahan(event)">
+                    @Html.AntiForgeryToken()
+                    <div class="add-menu-grid">
+                        <div class="add-field">
+                            <input type="text" id="bahanNama" name="Nama" placeholder="Nama Bahan (ex: Terigu)" oninput="clearAddErr('errBahanNama', this)" />
+                            <div class="add-err-msg" id="errBahanNama">❌ Nama bahan tidak boleh kosong</div>
+                        </div>
+                        <div class="add-field">
+                            <input type="text" id="bahanSatuan" name="Satuan" placeholder="Satuan (kg, gr, pcs)" oninput="clearAddErr('errBahanSatuan', this)" />
+                            <div class="add-err-msg" id="errBahanSatuan">❌ Satuan tidak boleh kosong</div>
+                        </div>
+                        <div class="add-field">
+                            <input type="number" step="0.1" id="bahanStok" name="Stok" placeholder="Stok Awal" oninput="clearAddErr('errBahanStok', this)" />
+                            <div class="add-err-msg" id="errBahanStok">❌ Stok awal harus diisi (minimal 0)</div>
+                        </div>
+                        <div class="add-field">
+                            <input type="number" step="0.1" id="bahanStokMin" name="StokMinimum" placeholder="Stok Minimum" oninput="clearAddErr('errBahanStokMin', this)" />
+                            <div class="add-err-msg" id="errBahanStokMin">❌ Stok minimum harus diisi</div>
+                        </div>
+                        <div class="add-field">
+                            <button type="submit" class="btn-submit-gradient">Tambah Bahan</button>
+                        </div>
+                    </div>
+                </form>
+            </section>
+        </div>
+    </main>
+</div>
+
+@* --- MODALS --- *@
+<div class="overlay" id="modalEditMenu">
+    <div class="glass-modal">
+        <div class="modal-head"><h3>Edit Menu</h3><button onclick="closeModal('modalEditMenu')">✕</button></div>
+        <form asp-action="EditMenu" asp-controller="Supervisor" method="post" enctype="multipart/form-data" class="modal-form">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" id="editMenuId" />
+            <input type="text" name="Nama" id="editMenuNama" placeholder="Nama Menu" />
+            <input type="number" name="Harga" id="editMenuHarga" />
+            <select name="Kategori" id="editMenuKategori">
+                <option value="Makanan">Makanan</option>
+                <option value="Minuman">Minuman</option>
+            </select>
+            <textarea name="Deskripsi" id="editMenuDeskripsi" placeholder="Deskripsi" style="width:100%; border-radius:10px; border:1px solid #e5e7eb; padding:10px; margin-bottom:16px; box-sizing:border-box; resize:vertical; min-height:70px;"></textarea>
+
+            <!-- KETERSEDIAAN TOGGLE -->
+            <div class="availability-section">
+                <div class="availability-label">Ketersediaan Menu</div>
+                <div class="availability-desc">Menu yang dinonaktifkan tidak akan muncul di halaman pelanggan dan tidak bisa dipesan.</div>
+                <div class="availability-toggle">
+                    <button type="button" class="avail-btn active" id="btnTersedia" onclick="setAvailability(true)">
+                        <span class="avail-icon">✅</span>
+                        <span class="avail-text">
+                            <span class="avail-title">Tersedia</span>
+                            <span class="avail-sub">Menu aktif & bisa dipesan</span>
+                        </span>
+                    </button>
+                    <button type="button" class="avail-btn" id="btnTidakTersedia" onclick="setAvailability(false)">
+                        <span class="avail-icon">🚫</span>
+                        <span class="avail-text">
+                            <span class="avail-title">Tidak Tersedia</span>
+                            <span class="avail-sub">Bahan habis / menu dinonaktifkan</span>
+                        </span>
+                    </button>
+                </div>
+                <!-- hidden input yang dikirim ke controller -->
+                <input type="hidden" name="IsAvailable" id="editMenuAvailable" value="true" />
+            </div>
+
+            <button type="submit" class="btn-primary-gradient" style="width:100%; margin-top:20px; padding:13px; border-radius:12px; font-size:0.95rem;">Simpan Perubahan</button>
+        </form>
+    </div>
+</div>
+
+<div class="overlay" id="modalUpdateStok">
+    <div class="glass-modal">
+        <div class="modal-head"><h3>Update Stok</h3><button onclick="closeModal('modalUpdateStok')">✕</button></div>
+        <form asp-action="UpdateStok" asp-controller="Supervisor" method="post" class="modal-form">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" id="stokId" />
+            <p id="stokNama" style="font-weight:bold; margin-bottom: 10px;"></p>
+            <input type="number" name="stokBaru" id="stokBaru" step="0.1" required />
+            <button type="submit" class="btn-primary-gradient">Simpan Stok</button>
+        </form>
+    </div>
+</div>
+
+<style>
+    :root {
+        --accent: #6366f1;
+        --accent-soft: #e0e7ff;
+        --bg: #f3f4f6;
+        --card-bg: rgba(255, 255, 255, 0.9);
+        --text: #1f2937;
+        --radius: 20px;
+    }
+
+    body {
+        margin: 0;
+        font-family: 'Plus Jakarta Sans', sans-serif;
+        background: var(--bg);
+        color: var(--text);
+    }
+
+    .app-container {
+        display: flex;
+        min-height: 100vh;
+    }
+
+    .sidebar {
+        width: 220px;
+        background: #0f2d1f;
+        border-right: 1px solid #0f2d1f;
+        display: flex;
+        flex-direction: column;
+        padding: 24px 16px;
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        z-index: 100;
+    }
+
+    .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding-bottom: 24px;
+        border-bottom: 1px solid rgba(255,255,255,0.1);
+        margin-bottom: 24px;
+        font-size: 1rem;
+        font-weight: 800;
+        color: #fff;
+    }
+
+        .brand span {
+            color: #4ade80;
+        }
+
+    .nav-item {
+        padding: 10px 14px;
+        border-radius: 10px;
+        margin-bottom: 4px;
+        cursor: pointer;
+        font-weight: 600;
+        color: #86efac;
+        font-size: 0.88rem;
+        transition: all 0.15s;
+    }
+
+        .nav-item:hover {
+            background: rgba(255,255,255,0.08);
+            color: #fff;
+        }
+
+        .nav-item.active {
+            background: #198754;
+            color: #fff;
+            box-shadow: 0 2px 8px rgba(25,135,84,0.4);
+        }
+
+    .logout-form {
+        margin-top: auto;
+        padding-top: 16px;
+        border-top: 1px solid rgba(255,255,255,0.1);
+    }
+
+    .btn-logout-minimal {
+        width: 100%;
+        padding: 10px;
+        border: 1px solid rgba(255,255,255,0.15);
+        border-radius: 10px;
+        background: rgba(255,255,255,0.05);
+        color: #fff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        cursor: pointer;
+        font-weight: 600;
+        font-family: 'Plus Jakarta Sans', sans-serif;
+        font-size: 0.88rem;
+        transition: all 0.15s;
+    }
+
+        .btn-logout-minimal:hover {
+            background: #fef2f2;
+            color: #dc2626;
+            border-color: #fecaca;
+        }
+
+    .main-content {
+        flex: 1;
+        padding: 40px;
+        min-width: 0;
+        margin-left: 220px;
+    }
+
+    .top-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 40px;
+    }
+
+    .btn-add-main {
+        background: var(--accent);
+        color: white;
+        border: none;
+        padding: 12px 24px;
+        border-radius: 15px;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+    }
+
+    .user-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+        gap: 20px;
+    }
+
+    .user-card {
+        background: var(--card-bg);
+        border-radius: var(--radius);
+        padding: 20px;
+        border: 1px solid #fff;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+    }
+
+        .user-card.inactive {
+            opacity: 0.6;
+            filter: grayscale(1);
+        }
+
+    .warning-border {
+        border: 2px solid #f87171 !important;
+    }
+
+    .user-card-header {
+        display: flex;
+        align-items: center;
+        gap: 15px;
+        position: relative;
+        margin-bottom: 15px;
+    }
+
+    .avatar, .avatar-img {
+        width: 50px;
+        height: 50px;
+        border-radius: 15px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.2rem;
+        flex-shrink: 0;
+    }
+
+    .avatar {
+        background: var(--accent);
+        color: white;
+    }
+
+    .avatar-img {
+        object-fit: cover;
+        border: 1px solid #e5e7eb;
+    }
+
+    .badge-role {
+        font-size: 0.7rem;
+        padding: 2px 8px;
+        border-radius: 5px;
+        background: #f3f4f6;
+    }
+
+        .badge-role.makanan {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .badge-role.minuman {
+            background: #e0f2fe;
+            color: #075985;
+        }
+
+    .status-dot {
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        position: absolute;
+        top: 0;
+        right: 0;
+        flex-shrink: 0;
+    }
+
+    .online {
+        background: #22c55e;
+        box-shadow: 0 0 8px #22c55e;
+    }
+
+    .offline {
+        background: #ef4444;
+    }
+
+    .desc-text {
+        font-size: 0.85rem;
+        color: #6b7280;
+        margin: 10px 0;
+        min-height: 40px;
+    }
+
+    .info-row {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.9rem;
+        margin-bottom: 5px;
+    }
+
+    .text-error {
+        color: #ef4444;
+        font-weight: bold;
+    }
+
+    .user-card-actions {
+        display: flex;
+        gap: 8px;
+        margin-top: 15px;
+        border-top: 1px solid #f3f4f6;
+        padding-top: 15px;
+        flex-wrap: wrap;
+    }
+
+    .action-btn {
+        background: #fff;
+        border: 1px solid #e5e7eb;
+        padding: 8px;
+        border-radius: 10px;
+        cursor: pointer;
+        transition: background 0.2s;
+    }
+
+        .action-btn:hover {
+            background: #f9fafb;
+        }
+
+        .action-btn.delete:hover {
+            background: #fef2f2;
+            border-color: #fecaca;
+        }
+
+    .btn-primary-gradient {
+        background: var(--accent);
+        color: white;
+        border: none;
+        padding: 10px 20px;
+        border-radius: 10px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: opacity 0.2s;
+        font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+
+        .btn-primary-gradient:hover {
+            opacity: 0.85;
+        }
+
+        .btn-primary-gradient.small {
+            padding: 5px 12px;
+            font-size: 0.8rem;
+        }
+
+    .tab-content {
+        display: none;
+    }
+
+        .tab-content.active {
+            display: block;
+        }
+
+    .floating-form-card {
+        margin-top: 40px;
+        background: #fff;
+        padding: 30px;
+        border-radius: var(--radius);
+        border: 2px dashed #e5e7eb;
+    }
+
+    .modern-form .input-group {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+    }
+
+    .modern-form input, .modern-form select {
+        flex: 1;
+        padding: 12px;
+        border-radius: 10px;
+        border: 1px solid #e5e7eb;
+        min-width: 150px;
+        box-sizing: border-box;
+    }
+
+    .btn-submit-gradient {
+        background: linear-gradient(135deg, #6366f1, #a855f7);
+        color: white;
+        border: none;
+        padding: 10px 25px;
+        border-radius: 10px;
+        cursor: pointer;
+        font-weight: bold;
+        transition: opacity 0.2s;
+    }
+
+        .btn-submit-gradient:hover {
+            opacity: 0.85;
+        }
+
+    /* OVERLAY & MODAL */
+    .overlay {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(255,255,255,0.7);
+        backdrop-filter: blur(8px);
+        z-index: 100;
+        justify-content: center;
+        align-items: center;
+    }
+
+        .overlay.active {
+            display: flex;
+        }
+
+    .glass-modal {
+        background: #fff;
+        width: 420px;
+        max-width: 90vw;
+        padding: 30px;
+        border-radius: 30px;
+        border: 1px solid #e5e7eb;
+        box-shadow: 0 20px 40px rgba(0,0,0,0.1);
+        box-sizing: border-box;
+    }
+
+    .modal-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 20px;
+    }
+
+        .modal-head button {
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-size: 1rem;
+            color: #6b7280;
+            padding: 4px 8px;
+            border-radius: 8px;
+        }
+
+            .modal-head button:hover {
+                background: #f3f4f6;
+            }
+
+    .modal-form input, .modal-form select {
+        width: 100%;
+        padding: 12px;
+        margin-bottom: 10px;
+        border-radius: 10px;
+        border: 1px solid #e5e7eb;
+        box-sizing: border-box;
+        font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+
+    /* =============================================
+           AVAILABILITY TOGGLE — bagian yang diubah
+           ============================================= */
+    .availability-section {
+        background: #f8fafc;
+        border: 1.5px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 14px 16px;
+    }
+
+    .availability-label {
+        font-size: 0.72rem;
+        font-weight: 700;
+        color: #64748b;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        margin-bottom: 4px;
+    }
+
+    .availability-desc {
+        font-size: 0.75rem;
+        color: #94a3b8;
+        margin-bottom: 12px;
+        line-height: 1.5;
+    }
+
+    .availability-toggle {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    /* Tombol pilihan Tersedia / Tidak Tersedia */
+    .avail-btn {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 14px;
+        border-radius: 12px;
+        border: 2px solid #e2e8f0;
+        background: #fff;
+        cursor: pointer;
+        text-align: left;
+        transition: all 0.15s;
+        font-family: 'Plus Jakarta Sans', sans-serif;
+        width: 100%;
+    }
+
+        .avail-btn:hover {
+            border-color: #cbd5e1;
+            background: #f8fafc;
+        }
+
+        /* State aktif — Tersedia */
+        .avail-btn.active#btnTersedia {
+            border-color: #22c55e;
+            background: #f0fdf4;
+        }
+
+        /* State aktif — Tidak Tersedia */
+        .avail-btn.active#btnTidakTersedia {
+            border-color: #ef4444;
+            background: #fef2f2;
+        }
+
+    .avail-icon {
+        font-size: 1.3rem;
+        flex-shrink: 0;
+        width: 28px;
+        text-align: center;
+    }
+
+    .avail-text {
+        display: flex;
+        flex-direction: column;
+        gap: 1px;
+    }
+
+    .avail-title {
+        font-size: 0.88rem;
+        font-weight: 700;
+        color: #1e293b;
+    }
+
+    .avail-btn.active#btnTersedia .avail-title {
+        color: #16a34a;
+    }
+
+    .avail-btn.active#btnTidakTersedia .avail-title {
+        color: #dc2626;
+    }
+
+    .avail-sub {
+        font-size: 0.72rem;
+        color: #94a3b8;
+        font-weight: 400;
+    }
+
+    /* Toast */
+    .toast {
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        padding: 15px 25px;
+        border-radius: 12px;
+        color: white;
+        font-weight: 600;
+        z-index: 1000;
+        animation: slideIn 0.3s ease;
+    }
+
+        .toast.success {
+            background: #22c55e;
+        }
+
+        .toast.error {
+            background: #ef4444;
+        }
+
+    @@keyframes slideIn {
+        from {
+            transform: translateX(120%);
+            opacity: 0;
+        }
+
+        to {
+            transform: translateX(0);
+            opacity: 1;
+        }
+    }
+
+    /* ── Validasi Tambah Menu ── */
+    .add-menu-grid {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        align-items: flex-start;
+    }
+
+    .add-field {
+        display: flex;
+        flex-direction: column;
+        flex: 1;
+        min-width: 150px;
+    }
+
+        .add-field input,
+        .add-field select {
+            padding: 12px;
+            border-radius: 10px;
+            border: 1.5px solid #e5e7eb;
+            font-size: 0.9rem;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: #fff;
+            transition: border-color 0.15s, box-shadow 0.15s;
+            box-sizing: border-box;
+            width: 100%;
+        }
+
+            .add-field input:focus,
+            .add-field select:focus {
+                outline: none;
+                border-color: #6366f1;
+                box-shadow: 0 0 0 3px rgba(99,102,241,0.12);
+            }
+
+            .add-field input.input-error,
+            .add-field select.input-error {
+                border-color: #f87171 !important;
+                background: #fff5f5 !important;
+                box-shadow: 0 0 0 3px rgba(239,68,68,0.12) !important;
+            }
+
+    .add-err-msg {
+        display: none;
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: #dc2626;
+        background: #fef2f2;
+        border: 1px solid #fecaca;
+        border-radius: 8px;
+        padding: 6px 10px;
+        margin-top: 5px;
+        animation: errShake 0.25s ease;
+    }
+
+        .add-err-msg.show {
+            display: block;
+        }
+
+    @@keyframes errShake {
+        0% {
+            transform: translateX(0);
+        }
+
+        25% {
+            transform: translateX(-4px);
+        }
+
+        50% {
+            transform: translateX(4px);
+        }
+
+        75% {
+            transform: translateX(-4px);
+        }
+
+        100% {
+            transform: translateX(0);
+        }
+    }
+</style>
+
+<script>
+    function switchTab(tab, el) {
+        document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+        document.getElementById('tab-' + tab).classList.add('active');
+        el.classList.add('active');
+    }
+
+    function closeModal(id) {
+        document.getElementById(id).classList.remove('active');
+    }
+
+    document.querySelectorAll('.overlay').forEach(overlay => {
+        overlay.addEventListener('click', function (e) {
+            if (e.target === overlay) overlay.classList.remove('active');
+        });
+    });
+
+    function openEditMenu(id, nama, harga, kategori, deskripsi, isAvailable) {
+        document.getElementById('editMenuId').value       = id;
+        document.getElementById('editMenuNama').value     = nama;
+        document.getElementById('editMenuHarga').value    = harga;
+        document.getElementById('editMenuKategori').value = kategori;
+        document.getElementById('editMenuDeskripsi').value = deskripsi;
+
+        // Set availability toggle sesuai nilai isAvailable
+        setAvailability(isAvailable);
+
+        document.getElementById('modalEditMenu').classList.add('active');
+    }
+
+    // Fungsi toggle ketersediaan
+    function setAvailability(isAvailable) {
+        const btnTersedia      = document.getElementById('btnTersedia');
+        const btnTidakTersedia = document.getElementById('btnTidakTersedia');
+        const hiddenInput      = document.getElementById('editMenuAvailable');
+
+        if (isAvailable) {
+            btnTersedia.classList.add('active');
+            btnTidakTersedia.classList.remove('active');
+            hiddenInput.value = 'true';
+        } else {
+            btnTersedia.classList.remove('active');
+            btnTidakTersedia.classList.add('active');
+            hiddenInput.value = 'false';
+        }
+    }
+
+    function openUpdateStok(id, nama, stok, satuan) {
+        document.getElementById('stokId').value   = id;
+        document.getElementById('stokNama').textContent = nama + " (" + satuan + ")";
+        document.getElementById('stokBaru').value = stok;
+        document.getElementById('modalUpdateStok').classList.add('active');
+    }
+
+    /* ── Validasi form Tambah Bahan Baku ── */
+    function validasiTambahBahan(e) {
+        const nama    = document.getElementById('bahanNama');
+        const satuan  = document.getElementById('bahanSatuan');
+        const stok    = document.getElementById('bahanStok');
+        const stokMin = document.getElementById('bahanStokMin');
+        let valid = true;
+
+        ['errBahanNama','errBahanSatuan','errBahanStok','errBahanStokMin'].forEach(id => {
+            document.getElementById(id).classList.remove('show');
+        });
+        [nama, satuan, stok, stokMin].forEach(el => el.classList.remove('input-error'));
+
+        if (!nama.value.trim()) { showAddErr('errBahanNama', nama); valid = false; }
+        if (!satuan.value.trim()) { showAddErr('errBahanSatuan', satuan); valid = false; }
+        if (stok.value === '' || isNaN(parseFloat(stok.value)) || parseFloat(stok.value) < 0) { showAddErr('errBahanStok', stok); valid = false; }
+        if (stokMin.value === '' || isNaN(parseFloat(stokMin.value)) || parseFloat(stokMin.value) < 0) { showAddErr('errBahanStokMin', stokMin); valid = false; }
+
+        if (!valid) {
+            e.preventDefault();
+            const firstErr = document.querySelector('#formTambahBahan .add-err-msg.show');
+            if (firstErr) firstErr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        return valid;
+    }
+
+    const toast = document.querySelector('.toast');
+    if (toast) {
+        setTimeout(() => {
+            toast.style.transition = 'opacity 0.5s ease, transform 0.5s ease';
+            toast.style.opacity    = '0';
+            toast.style.transform  = 'translateX(120%)';
+            setTimeout(() => toast.remove(), 500);
+        }, 3000);
+    }
+
+    /* ── Validasi form Tambah Menu ── */
+    function validasiTambahMenu(e) {
+        const nama    = document.getElementById('addNama');
+        const harga   = document.getElementById('addHarga');
+        const kategori = document.getElementById('addKategori');
+        let valid = true;
+
+        // Reset semua error
+        ['errAddNama', 'errAddHarga', 'errAddKategori'].forEach(id => {
+            document.getElementById(id).classList.remove('show');
+        });
+        [nama, harga, kategori].forEach(el => el.classList.remove('input-error'));
+
+        if (!nama.value.trim()) {
+            showAddErr('errAddNama', nama);
+            valid = false;
+        }
+
+        const hargaVal = parseInt(harga.value);
+        if (!harga.value || isNaN(hargaVal) || hargaVal < 1) {
+            showAddErr('errAddHarga', harga);
+            valid = false;
+        }
+
+        if (!kategori.value) {
+            showAddErr('errAddKategori', kategori);
+            valid = false;
+        }
+
+        if (!valid) {
+            e.preventDefault();
+            // scroll ke field pertama yang error
+            const firstErr = document.querySelector('.add-err-msg.show');
+            if (firstErr) firstErr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        return valid;
+    }
+
+    function showAddErr(errId, inputEl) {
+        document.getElementById(errId).classList.add('show');
+        inputEl.classList.add('input-error');
+    }
+
+    function clearAddErr(errId, inputEl) {
+        document.getElementById(errId).classList.remove('show');
+        inputEl.classList.remove('input-error');
+    }
+</script>

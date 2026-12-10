@@ -1,0 +1,1031 @@
+﻿@model List<Savoré.Models.Menu>
+@{
+    ViewData["Title"] = "Order Take Away – Savoré";
+    string filterKat = ViewBag.FilterKategori ?? "Semua";
+    string searchQ = ViewBag.SearchQuery ?? "";
+    var kategoriList = ViewBag.Kategori as List<string> ?? new List<string>();
+
+    // Keranjang (dirender server-side untuk SSR, lalu AJAX update)
+    var cartItems = ViewBag.KeranjangItems as List<dynamic> ?? new List<dynamic>();
+    decimal totalHarga = ViewBag.TotalHarga ?? 0m;
+
+    string Rupiah(decimal n) => "Rp " + n.ToString("N0").Replace(",", ".");
+}
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"]</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400&display=swap" rel="stylesheet">
+    <style>
+        /* ── Reset ── */
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: #f3f4f6;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+        }
+
+        /* ── Card utama ── */
+        .card {
+            background: #fff;
+            border-radius: 22px;
+            width: 100%;
+            max-width: 1140px;
+            box-shadow: 0 24px 64px rgba(0,0,0,.11);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* ── Header ── */
+        .card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 20px 28px;
+            border-bottom: 1px solid #f0f0f0;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .header-icon {
+            width: 46px;
+            height: 46px;
+            background: linear-gradient(135deg,#16a34a,#22c55e);
+            border-radius: 13px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            box-shadow: 0 4px 12px rgba(34,197,94,.3);
+        }
+
+        .card-header h1 {
+            font-size: 19px;
+            font-weight: 800;
+            color: #111;
+        }
+
+        .btn-tutup {
+            width: 36px;
+            height: 36px;
+            border: 1.5px solid #e5e7eb;
+            border-radius: 50%;
+            background: transparent;
+            cursor: pointer;
+            font-size: 14px;
+            color: #888;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: .18s;
+            text-decoration: none;
+        }
+
+            .btn-tutup:hover {
+                background: #f5f5f5;
+            }
+
+        /* ── Body: 2 kolom ── */
+        .card-body {
+            display: flex;
+            min-height: 0;
+        }
+
+        /* ───────── Panel Kiri ───────── */
+        .panel-kiri {
+            flex: 1;
+            border-right: 1px solid #f0f0f0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* Nama customer */
+        .nama-section {
+            padding: 20px 26px 12px;
+        }
+
+        .section-label {
+            font-size: 10.5px;
+            font-weight: 700;
+            letter-spacing: .08em;
+            color: #9ca3af;
+            margin-bottom: 8px;
+        }
+
+        .input-nama {
+            width: 100%;
+            border: 1.5px solid #e5e7eb;
+            border-radius: 12px;
+            padding: 13px 16px;
+            font-family: inherit;
+            font-size: 14.5px;
+            color: #111;
+            outline: none;
+            transition: border-color .2s;
+        }
+
+            .input-nama::placeholder {
+                color: #c0c7d4;
+            }
+
+            .input-nama:focus {
+                border-color: #22c55e;
+            }
+
+        /* Filter */
+        .filter-section {
+            padding: 0 26px 14px;
+            display: flex;
+            gap: 7px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+
+        .btn-filter {
+            padding: 7px 15px;
+            border-radius: 99px;
+            font-size: 12.5px;
+            font-weight: 600;
+            font-family: inherit;
+            border: 1.5px solid #e5e7eb;
+            background: #fff;
+            color: #555;
+            cursor: pointer;
+            text-decoration: none;
+            transition: .18s;
+        }
+
+            .btn-filter:hover {
+                border-color: #22c55e;
+                color: #16a34a;
+            }
+
+            .btn-filter.active {
+                background: #22c55e;
+                border-color: #22c55e;
+                color: #fff;
+            }
+
+        .search-wrap {
+            flex: 1;
+            min-width: 130px;
+        }
+
+        .input-search {
+            width: 100%;
+            border: 1.5px solid #e5e7eb;
+            border-radius: 99px;
+            padding: 7px 16px;
+            font-family: inherit;
+            font-size: 12.5px;
+            outline: none;
+            transition: border-color .2s;
+        }
+
+            .input-search:focus {
+                border-color: #22c55e;
+            }
+
+        /* Daftar Menu */
+        .menu-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 4px 26px 20px;
+        }
+
+            .menu-list::-webkit-scrollbar {
+                width: 5px;
+            }
+
+            .menu-list::-webkit-scrollbar-thumb {
+                background: #e5e7eb;
+                border-radius: 99px;
+            }
+
+        .menu-item {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 13px 0;
+            border-bottom: 1px solid #f5f5f5;
+            transition: background .15s;
+        }
+
+            .menu-item:last-child {
+                border-bottom: none;
+            }
+
+        .menu-foto {
+            width: 74px;
+            height: 74px;
+            border-radius: 14px;
+            object-fit: cover;
+            flex-shrink: 0;
+            background: #f3f4f6;
+        }
+
+        .menu-foto-placeholder {
+            width: 74px;
+            height: 74px;
+            border-radius: 14px;
+            background: #f3f4f6;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 30px;
+            flex-shrink: 0;
+        }
+
+        .menu-info {
+            flex: 1;
+        }
+
+        .badge-kat {
+            display: inline-block;
+            font-size: 11px;
+            font-weight: 700;
+            color: #16a34a;
+            background: #dcfce7;
+            border-radius: 99px;
+            padding: 2px 10px;
+            margin-bottom: 4px;
+        }
+
+        .menu-nama {
+            font-size: 15px;
+            font-weight: 700;
+            color: #111;
+            margin-bottom: 2px;
+        }
+
+        .menu-deskripsi {
+            font-size: 12px;
+            color: #9ca3af;
+            margin-bottom: 4px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 320px;
+        }
+
+        .menu-harga {
+            font-size: 14px;
+            font-weight: 800;
+            color: #22c55e;
+        }
+
+        .btn-tambah {
+            width: 38px;
+            height: 38px;
+            background: #22c55e;
+            border: none;
+            border-radius: 11px;
+            color: #fff;
+            font-size: 24px;
+            font-weight: 300;
+            cursor: pointer;
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: .18s;
+            line-height: 1;
+        }
+
+            .btn-tambah:hover {
+                background: #16a34a;
+                transform: scale(1.06);
+            }
+
+            .btn-tambah.loading {
+                opacity: .6;
+                pointer-events: none;
+            }
+
+        .empty-menu {
+            text-align: center;
+            color: #c0c7d4;
+            font-size: 14px;
+            padding: 48px 0;
+        }
+
+        /* ───────── Panel Kanan (Keranjang) ───────── */
+        .panel-kanan {
+            width: 370px;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column;
+            padding: 20px 22px 0;
+        }
+
+        /* Keranjang list */
+        .keranjang-list {
+            flex: 1;
+            overflow-y: auto;
+            max-height: 380px;
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            padding-right: 4px;
+        }
+
+            .keranjang-list::-webkit-scrollbar {
+                width: 5px;
+            }
+
+            .keranjang-list::-webkit-scrollbar-thumb {
+                background: #e5e7eb;
+                border-radius: 99px;
+            }
+
+        .empty-cart {
+            text-align: center;
+            color: #c0c7d4;
+            font-size: 13.5px;
+            padding: 48px 0;
+        }
+
+        /* Item di keranjang */
+        .k-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 10px 0;
+            border-bottom: 1px solid #f5f5f5;
+            animation: fadeIn .25s ease;
+        }
+
+            .k-item:last-child {
+                border-bottom: none;
+            }
+
+        @@keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(6px);
+            }
+
+            to {
+                opacity: 1;
+                transform: none;
+            }
+        }
+
+        /* 🆕 Foto di keranjang */
+        .k-foto {
+            width: 54px;
+            height: 54px;
+            border-radius: 10px;
+            object-fit: cover;
+            flex-shrink: 0;
+            background: #f3f4f6;
+            border: 1.5px solid #f0f0f0;
+        }
+
+        .k-foto-placeholder {
+            width: 54px;
+            height: 54px;
+            border-radius: 10px;
+            background: #f3f4f6;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            flex-shrink: 0;
+            border: 1.5px solid #f0f0f0;
+        }
+
+        .k-info {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .k-nama {
+            font-size: 13px;
+            font-weight: 700;
+            color: #111;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .k-harga {
+            font-size: 11.5px;
+            color: #9ca3af;
+            font-weight: 500;
+        }
+
+        .qty-wrap {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+
+        .btn-qty {
+            width: 27px;
+            height: 27px;
+            border: 1.5px solid #e5e7eb;
+            border-radius: 7px;
+            background: #fff;
+            font-size: 17px;
+            line-height: 1;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-family: inherit;
+            color: #555;
+            transition: .15s;
+        }
+
+            .btn-qty:hover {
+                background: #f5f5f5;
+                border-color: #22c55e;
+                color: #16a34a;
+            }
+
+        .qty-num {
+            font-size: 14px;
+            font-weight: 800;
+            color: #111;
+            min-width: 20px;
+            text-align: center;
+        }
+
+        .k-subtotal {
+            font-size: 13px;
+            font-weight: 700;
+            color: #22c55e;
+            flex-shrink: 0;
+            min-width: 78px;
+            text-align: right;
+        }
+
+        /* Footer keranjang */
+        .keranjang-footer {
+            padding: 16px 0 22px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .total-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #f0fdf4;
+            border-radius: 13px;
+            padding: 14px 18px;
+        }
+
+        .total-label {
+            font-size: 14.5px;
+            font-weight: 600;
+            color: #374151;
+        }
+
+        .total-harga {
+            font-size: 19px;
+            font-weight: 800;
+            color: #16a34a;
+        }
+
+        .btn-row {
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn-batal {
+            flex: 1;
+            padding: 13px;
+            border: 1.5px solid #e5e7eb;
+            border-radius: 12px;
+            background: #fff;
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 600;
+            color: #6b7280;
+            cursor: pointer;
+            transition: .18s;
+        }
+
+            .btn-batal:hover {
+                background: #f9fafb;
+            }
+
+        .btn-bayar {
+            flex: 2;
+            padding: 13px;
+            border: none;
+            border-radius: 12px;
+            background: #16a34a;
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 800;
+            color: #fff;
+            cursor: pointer;
+            transition: .18s;
+            letter-spacing: .01em;
+        }
+
+            .btn-bayar:hover {
+                background: #15803d;
+                transform: translateY(-1px);
+            }
+
+            .btn-bayar:disabled {
+                background: #86efac;
+                cursor: not-allowed;
+                transform: none;
+            }
+
+        /* ── Modal Sukses ── */
+        .overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,.45);
+            z-index: 9000;
+            align-items: center;
+            justify-content: center;
+        }
+
+            .overlay.show {
+                display: flex;
+            }
+
+        .modal-sukses {
+            background: #fff;
+            border-radius: 20px;
+            padding: 36px 40px;
+            max-width: 440px;
+            width: 90%;
+            text-align: center;
+            box-shadow: 0 32px 80px rgba(0,0,0,.18);
+            animation: popIn .3s cubic-bezier(.34,1.56,.64,1);
+        }
+
+        @@keyframes popIn {
+            from {
+                opacity: 0;
+                transform: scale(.85);
+            }
+
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        .modal-sukses .check {
+            font-size: 52px;
+            margin-bottom: 10px;
+        }
+
+        .modal-sukses h2 {
+            font-size: 20px;
+            font-weight: 800;
+            color: #111;
+            margin-bottom: 6px;
+        }
+
+        .modal-sukses .antrian {
+            font-size: 48px;
+            font-weight: 900;
+            color: #16a34a;
+            margin: 12px 0;
+            letter-spacing: -.02em;
+        }
+
+        .modal-sukses p {
+            font-size: 13.5px;
+            color: #6b7280;
+            line-height: 1.6;
+        }
+
+        .modal-sukses .detail-list {
+            text-align: left;
+            margin: 14px 0;
+        }
+
+            .modal-sukses .detail-list li {
+                display: flex;
+                justify-content: space-between;
+                font-size: 13px;
+                padding: 5px 0;
+                border-bottom: 1px dashed #f0f0f0;
+                color: #374151;
+            }
+
+                .modal-sukses .detail-list li:last-child {
+                    border-bottom: none;
+                }
+
+        .modal-sukses .total-final {
+            display: flex;
+            justify-content: space-between;
+            font-size: 15px;
+            font-weight: 800;
+            color: #16a34a;
+            padding: 10px 0 0;
+        }
+
+        .btn-ok {
+            margin-top: 20px;
+            width: 100%;
+            padding: 13px;
+            background: #16a34a;
+            border: none;
+            border-radius: 12px;
+            color: #fff;
+            font-family: inherit;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: .18s;
+        }
+
+            .btn-ok:hover {
+                background: #15803d;
+            }
+
+        /* ── Toast error ── */
+        .toast {
+            display: none;
+            position: fixed;
+            bottom: 28px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #ef4444;
+            color: #fff;
+            padding: 12px 24px;
+            border-radius: 99px;
+            font-size: 13.5px;
+            font-weight: 600;
+            z-index: 9999;
+            box-shadow: 0 8px 24px rgba(0,0,0,.18);
+            animation: slideUp .3s ease;
+        }
+
+        @@keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateX(-50%) translateY(16px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateX(-50%) translateY(0);
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="card">
+        <!-- Header -->
+        <div class="card-header">
+            <div class="header-left">
+                <div class="header-icon">🛍️</div>
+                <h1>Order Take Away</h1>
+            </div>
+            <a href="/" class="btn-tutup" title="Tutup">✕</a>
+        </div>
+
+        <div class="card-body">
+
+            <!-- ═══════ Panel Kiri ═══════ -->
+            <div class="panel-kiri">
+
+                <!-- Nama Customer -->
+                <div class="nama-section">
+                    <div class="section-label">NAMA CUSTOMER</div>
+                    <input type="text" id="namaCustomer" class="input-nama"
+                           placeholder="Masukkan nama customer..." autocomplete="off" />
+                </div>
+
+                <!-- Filter + Search -->
+                <div class="filter-section">
+                    <a href="/Order/TakeAway?filterKategori=Semua&searchQuery=@searchQ"
+                       class="btn-filter @(filterKat == "Semua" ? "active" : "")">🍽️ Semua</a>
+                    @foreach (var kat in kategoriList)
+                    {
+                        <a href="/Order/TakeAway?filterKategori=@kat&searchQuery=@searchQ"
+                           class="btn-filter @(filterKat == kat ? "active" : "")">@kat</a>
+                    }
+                    <div class="search-wrap">
+                        <form method="get" action="/Order/TakeAway" id="searchForm">
+                            <input type="hidden" name="filterKategori" value="@filterKat" />
+                            <input type="text" name="searchQuery" id="searchInput"
+                                   class="input-search" placeholder="🔍 Cari menu..."
+                                   value="@searchQ" />
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Daftar Menu -->
+                <div class="menu-list">
+                    @if (!Model.Any())
+                    {
+                        <div class="empty-menu">🔍 Menu tidak ditemukan</div>
+                    }
+                    @foreach (var m in Model)
+                    {
+                        <div class="menu-item">
+                            @if (!string.IsNullOrEmpty(m.FotoPath))
+                            {
+                                <img src="@m.FotoPath" alt="@m.Nama" class="menu-foto"
+                                     onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" />
+                                <div class="menu-foto-placeholder" style="display:none">🍽️</div>
+                            }
+                            else
+                            {
+                                <div class="menu-foto-placeholder">🍽️</div>
+                            }
+                            <div class="menu-info">
+                                <span class="badge-kat">@m.Kategori</span>
+                                <div class="menu-nama">@m.Nama</div>
+                                @if (!string.IsNullOrEmpty(m.Deskripsi))
+                                {
+                                    <div class="menu-deskripsi">@m.Deskripsi</div>
+                                }
+                                <div class="menu-harga" id="harga-@m.Id">
+                                    Rp @m.Harga.ToString("N0").Replace(",", ".")
+                                </div>
+                            </div>
+                            <button class="btn-tambah"
+                                    onclick="tambahMenu(@m.Id, this)"
+                                    title="Tambah ke keranjang">
+                                +
+                            </button>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <!-- ═══════ Panel Kanan (Keranjang) ═══════ -->
+            <div class="panel-kanan">
+                <div class="section-label" style="margin-bottom:12px">KERANJANG</div>
+
+                <div class="keranjang-list" id="keranjangList">
+                    @if (!cartItems.Any())
+                    {
+                        <div class="empty-cart" id="emptyCart">🛒 Keranjang masih kosong</div>
+                    }
+                    @foreach (var item in cartItems)
+                    {
+                        <div class="k-item" id="kitem-@item.Id">
+                            @if (!string.IsNullOrEmpty((string?)item.Foto))
+                            {
+                                <img src="@item.Foto" alt="@item.Nama" class="k-foto"
+                                     onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" />
+                                <div class="k-foto-placeholder" style="display:none">🍽️</div>
+                            }
+                            else
+                            {
+                                <div class="k-foto-placeholder">🍽️</div>
+                            }
+                            <div class="k-info">
+                                <div class="k-nama">@item.Nama</div>
+                                <div class="k-harga">Rp @((string)((decimal)item.Harga).ToString("N0").Replace(",", "."))</div>
+                            </div>
+                            <div class="qty-wrap">
+                                <button class="btn-qty" onclick="kurangiMenu(@item.Id)">−</button>
+                                <span class="qty-num" id="qty-@item.Id">@item.Jumlah</span>
+                                <button class="btn-qty" onclick="tambahMenu(@item.Id)">+</button>
+                            </div>
+                            <div class="k-subtotal" id="sub-@item.Id">
+                                Rp @((string)((decimal)item.Subtotal).ToString("N0").Replace(",", "."))
+                            </div>
+                        </div>
+                    }
+                </div>
+
+                <!-- Footer -->
+                <div class="keranjang-footer">
+                    <div class="total-row">
+                        <span class="total-label">Total</span>
+                        <span class="total-harga" id="totalHarga">
+                            Rp @totalHarga.ToString("N0").Replace(",", ".")
+                        </span>
+                    </div>
+                    <div class="btn-row">
+                        <button class="btn-batal" onclick="batalKeranjang()">Batal</button>
+                        <button class="btn-bayar" id="btnBayar" onclick="checkout()">
+                            Lanjut Bayar →
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div><!-- /card-body -->
+    </div>
+
+    <!-- ── Modal Sukses ── -->
+    <div class="overlay" id="overlay">
+        <div class="modal-sukses">
+            <div class="check">✅</div>
+            <h2>Pesanan Masuk!</h2>
+            <div class="antrian" id="nomorAntrian">-</div>
+            <p id="infoPesanan"></p>
+            <ul class="detail-list" id="detailList"></ul>
+            <div class="total-final">
+                <span>Total</span>
+                <span id="totalFinal">-</span>
+            </div>
+            <button class="btn-ok" onclick="tutupModal()">Selesai</button>
+        </div>
+    </div>
+
+    <!-- ── Toast ── -->
+    <div class="toast" id="toast"></div>
+
+    @Html.AntiForgeryToken()
+
+    <script>
+        const token = document.querySelector('input[name="__RequestVerificationToken"]').value;
+
+        // ── Format Rupiah ──
+        function fmtRp(n) {
+            return 'Rp ' + Math.round(n).toLocaleString('id-ID');
+        }
+
+        // ── Toast ──
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.style.display = 'block';
+            setTimeout(() => t.style.display = 'none', 3000);
+        }
+
+        // ── Render ulang keranjang dari AJAX ──
+        async function refreshKeranjang() {
+            const res  = await fetch('/Order/GetKeranjangTakeAway');
+            const data = await res.json();
+            const list = document.getElementById('keranjangList');
+
+            if (!data.items || data.items.length === 0) {
+                list.innerHTML = '<div class="empty-cart" id="emptyCart">🛒 Keranjang masih kosong</div>';
+                document.getElementById('totalHarga').textContent = fmtRp(0);
+                return;
+            }
+
+            list.innerHTML = data.items.map(item => `
+                <div class="k-item" id="kitem-${item.id}">
+                    ${item.foto
+                        ? `<img src="${item.foto}" alt="${item.nama}" class="k-foto"
+                               onerror="this.style.display='none';this.nextElementSibling.style.display='flex'" />
+                           <div class="k-foto-placeholder" style="display:none">🍽️</div>`
+                        : `<div class="k-foto-placeholder">🍽️</div>`
+                    }
+                    <div class="k-info">
+                        <div class="k-nama">${item.nama}</div>
+                        <div class="k-harga">${fmtRp(item.harga)}</div>
+                    </div>
+                    <div class="qty-wrap">
+                        <button class="btn-qty" onclick="kurangiMenu(${item.id})">−</button>
+                        <span class="qty-num" id="qty-${item.id}">${item.jumlah}</span>
+                        <button class="btn-qty" onclick="tambahMenu(${item.id})">+</button>
+                    </div>
+                    <div class="k-subtotal" id="sub-${item.id}">${fmtRp(item.subtotal)}</div>
+                </div>
+            `).join('');
+
+            document.getElementById('totalHarga').textContent = fmtRp(data.total);
+        }
+
+        // ── Tambah Menu ──
+        async function tambahMenu(menuId, btn) {
+            if (btn) { btn.classList.add('loading'); btn.textContent = '…'; }
+            try {
+                const res  = await fetch('/Order/TambahTakeAway', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'RequestVerificationToken': token
+                    },
+                    body: `menuId=${menuId}&jumlah=1`
+                });
+                const data = await res.json();
+                if (data.ok) await refreshKeranjang();
+                else showToast(data.msg || 'Gagal menambahkan');
+            } finally {
+                if (btn) { btn.classList.remove('loading'); btn.textContent = '+'; }
+            }
+        }
+
+        // ── Kurangi Menu ──
+        async function kurangiMenu(menuId) {
+            const res  = await fetch('/Order/KurangiTakeAway', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/x-www-form-urlencoded',
+                    'RequestVerificationToken': token
+                },
+                body: `menuId=${menuId}`
+            });
+            const data = await res.json();
+            if (data.ok) await refreshKeranjang();
+        }
+
+        // ── Batal / Kosongkan Keranjang ──
+        async function batalKeranjang() {
+            // Hapus semua item satu per satu (atau bisa bikin endpoint ClearCart)
+            const res  = await fetch('/Order/GetKeranjangTakeAway');
+            const data = await res.json();
+            for (const item of (data.items || [])) {
+                for (let i = 0; i < item.jumlah; i++) {
+                    await fetch('/Order/HapusTakeAway', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/x-www-form-urlencoded',
+                            'RequestVerificationToken': token
+                        },
+                        body: `menuId=${item.id}`
+                    });
+                }
+            }
+            await refreshKeranjang();
+        }
+
+        // ── Checkout ──
+        async function checkout() {
+            const nama = document.getElementById('namaCustomer').value.trim();
+            if (!nama) { showToast('Nama customer wajib diisi!'); return; }
+
+            const btn = document.getElementById('btnBayar');
+            btn.disabled = true;
+            btn.textContent = 'Memproses…';
+
+            try {
+                const res  = await fetch('/Order/CheckoutTakeAway', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'RequestVerificationToken': token
+                    },
+                    body: `namaCustomer=${encodeURIComponent(nama)}`
+                });
+                const data = await res.json();
+
+                if (!data.ok) {
+                    showToast(data.msg || 'Checkout gagal');
+                    return;
+                }
+
+                // Tampilkan modal sukses
+                document.getElementById('nomorAntrian').textContent = '#' + String(data.nomorAntrian).padStart(3,'0');
+                document.getElementById('infoPesanan').innerHTML =
+                    `<strong>${data.namaGuest}</strong> &bull; ${data.waktu}`;
+
+                const ul = document.getElementById('detailList');
+                ul.innerHTML = data.items.map(i =>
+                    `<li><span>${i.nama} ×${i.jumlah}</span><span>${fmtRp(i.subtotal)}</span></li>`
+                ).join('');
+
+                document.getElementById('totalFinal').textContent = fmtRp(data.total);
+                document.getElementById('overlay').classList.add('show');
+
+                // Reset form
+                document.getElementById('namaCustomer').value = '';
+                await refreshKeranjang();
+
+            } finally {
+                btn.disabled = false;
+                btn.textContent = 'Lanjut Bayar →';
+            }
+        }
+
+        // ── Tutup Modal ──
+        function tutupModal() {
+            document.getElementById('overlay').classList.remove('show');
+        }
+
+        // ── Search: submit saat berhenti mengetik ──
+        let searchTimer;
+        document.getElementById('searchInput').addEventListener('input', () => {
+            clearTimeout(searchTimer);
+            searchTimer = setTimeout(() => document.getElementById('searchForm').submit(), 400);
+        });
+    </script>
+</body>
+</html>

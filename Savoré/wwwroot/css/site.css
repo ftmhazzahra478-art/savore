@@ -1,0 +1,78 @@
+/* SECTION */
+.hero-section {
+    color: #1F2933;
+}
+
+/* TITLE */
+.hero-title {
+    font-family: 'Poppins', sans-serif !important;
+    color: #1F2933 !important;
+}
+
+.green-main {
+    color: #2F855A !important; /* hijau utama */
+}
+
+.green-dark {
+    color: #1C4532 !important; /* hijau tua */
+}
+
+/* DESCRIPTION */
+.hero-desc {
+    font-family: 'Inter', sans-serif;
+    color: #6B7280 !important;
+}
+
+/* BUTTON */
+.btn-green {
+    background-color: #2F855A !important;
+    border-color: #2F855A !important;
+    color: #ffffff !important;
+}
+
+    .btn-green:hover {
+        background-color: #1C4532 !important;
+        border-color: #1C4532 !important;
+    }
+
+.btn-green-outline {
+    background-color: transparent !important;
+    border: 2px solid #2F855A !important;
+    color: #2F855A !important;
+}
+
+    .btn-green-outline:hover {
+        background-color: #2F855A !important;
+        color: #ffffff !important;
+    }
+
+/* Paksa ukuran slide */
+.category-carousel .swiper-slide {
+    width: 110px !important; /* ukuran 1 item */
+    text-align: center;
+}
+
+/* Paksa ukuran gambar */
+.category-thumb {
+    width: 80px;
+    height: 80px;
+    object-fit: cover;
+    display: block;
+    margin: 0 auto;
+}
+
+/* Judul rapi */
+.category-title {
+    font-size: 14px;
+    line-height: 1.2;
+    margin-top: 10px;
+}
+.category-carousel .swiper-slide {
+    width: 70px !important;
+}
+
+.category-thumb {
+    width: 45px;
+    height: 45px;
+}
+

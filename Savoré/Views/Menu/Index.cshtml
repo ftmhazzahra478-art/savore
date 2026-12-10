@@ -1,0 +1,1119 @@
+﻿@model List<Savoré.Models.Menu>
+
+@{
+    ViewData["Title"] = "Menu";
+    Layout = null;
+
+    var guestNama = ViewBag.GuestNama as string;
+    var guestTable = ViewBag.GuestTable as string;
+    var sudahPilihMeja = !string.IsNullOrEmpty(guestNama) && !string.IsNullOrEmpty(guestTable);
+    var isMember = (bool)(ViewBag.IsMember ?? false);
+    var memberNama = ViewBag.MemberNama as string ?? "";
+    var memberDiskon = int.TryParse(ViewBag.MemberDiskon as string, out var md) ? md : 0;
+    var totalBeli = (int)(ViewBag.MemberTotalPembelian ?? 0);
+    var diskonAktif = memberDiskon > 0;
+    var sisaMenujuDiskon = 3 - (totalBeli % 3);
+}
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Menu — Savoré</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" />
+</head>
+<body>
+
+    <div id="toast-notif" class="toast-notif d-none"></div>
+    <form id="csrf-holder">@Html.AntiForgeryToken()</form>
+
+    <!-- HEADER -->
+    <header class="menu-header">
+        <div class="header-inner">
+            <div class="header-left">
+                <a href="/" class="btn-back">← Kembali</a>
+                <div class="header-brand">
+                    <span class="brand-dot">S</span>
+                    <span class="brand-name">Savoré</span>
+                </div>
+            </div>
+            <div class="header-right">
+                @if (sudahPilihMeja)
+                {
+                    <div class="session-info">
+                        <span class="session-name">👤 @guestNama</span>
+                        <span class="session-meja">Meja @guestTable</span>
+                    </div>
+                    @if (isMember)
+                    {
+                        <!-- Member logout ke AuthController -->
+                        <form asp-controller="Auth" asp-action="Logout" method="post" class="d-inline">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn-keluar">Keluar</button>
+                        </form>
+                    }
+                    else
+                    {
+                        <!-- Guest logout ke SelesaiMeja -->
+                        <form asp-controller="Order" asp-action="SelesaiMeja" method="post" class="d-inline">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn-keluar">Keluar</button>
+                        </form>
+                    }
+                }
+            </div>
+        </div>
+    </header>
+
+    <!-- MAIN -->
+    <div class="menu-page">
+
+        <!-- SIDEBAR KIRI -->
+        <aside class="menu-sidebar">
+            <div class="sidebar-title">Kategori</div>
+            <button class="cat-btn active" onclick="filterMenu(event,'semua')">🍱 Semua</button>
+            <button class="cat-btn" onclick="filterMenu(event,'Makanan')">🍽️ Makanan</button>
+            <button class="cat-btn" onclick="filterMenu(event,'Minuman')">🥤 Minuman</button>
+
+            @if (isMember && sudahPilihMeja)
+            {
+                <div class="sidebar-member">
+                    <div class="sm-title">⭐ Member</div>
+                    <div class="sm-name">@memberNama</div>
+                    <div class="sm-total">@totalBeli× pembelian</div>
+                    @if (diskonAktif)
+                    {
+                        <div class="sm-diskon-badge">🎁 Diskon 15% aktif!</div>
+                    }
+                    else
+                    {
+                        <div class="sm-progress">🛒 @sisaMenujuDiskon lagi dapat diskon</div>
+                    }
+                </div>
+            }
+        </aside>
+
+        <!-- KONTEN MENU -->
+        <main class="menu-content">
+            <div class="menu-content-header">
+                <h1 class="menu-title">Menu Pilihan</h1>
+                <p class="menu-sub">Pilih hidangan favoritmu</p>
+            </div>
+
+            @if (Model == null || !Model.Any())
+            {
+                <div class="empty-state">
+                    <div style="font-size:3rem">🍱</div>
+                    <p>Belum ada menu tersedia.</p>
+                </div>
+            }
+            else
+            {
+                <div class="menu-list" id="menuGrid">
+                    @foreach (var menu in Model)
+                    {
+                        var hargaAsli = menu.Harga;
+                        var hargaDiskon = diskonAktif && isMember && sudahPilihMeja
+                        ? (long)Math.Round(hargaAsli * 0.85m) : hargaAsli;
+
+                        <div class="menu-item-row menu-item" data-kategori="@menu.Kategori">
+                            <div class="item-img-wrap">
+                                @if (!string.IsNullOrEmpty(menu.FotoPath))
+                                {
+                                    <img src="@menu.FotoPath" alt="@menu.Nama" class="item-img" />
+                                }
+                                else
+                                {
+                                    <div class="item-img-ph">🍽️</div>
+                                }
+                                @if (diskonAktif && isMember && sudahPilihMeja)
+                                {
+                                    <span class="item-ribbon">15% OFF</span>
+                                }
+                            </div>
+                            <div class="item-info">
+                                <div class="item-top">
+                                    <span class="item-badge">@menu.Kategori</span>
+                                    <h6 class="item-nama">@menu.Nama</h6>
+                                    @if (!string.IsNullOrEmpty(menu.Deskripsi))
+                                    {
+                                        <p class="item-desc">@menu.Deskripsi</p>
+                                    }
+                                </div>
+                                <div class="item-bottom">
+                                    <div class="item-harga-wrap">
+                                        @if (diskonAktif && isMember && sudahPilihMeja)
+                                        {
+                                            <span class="item-coret">Rp @hargaAsli.ToString("N0")</span>
+                                            <span class="item-harga diskon">Rp @hargaDiskon.ToString("N0")</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="item-harga">Rp @hargaAsli.ToString("N0")</span>
+                                        }
+                                    </div>
+                                    <button class="item-btn" onclick="tambahKeranjang(@menu.Id, '@menu.Nama')">+ Pesan</button>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </main>
+    </div>
+
+    <!-- FLOATING CART -->
+    <div id="floatCart" class="float-cart collapsed">
+        <button class="float-cart-fab" onclick="toggleCart()">
+            🛒
+            <span class="cart-badge" id="cartCount">0</span>
+        </button>
+        <div class="float-cart-panel">
+            <div class="float-cart-header">
+                <span class="fw-bold">🛒 Keranjang</span>
+                <button class="btn-close-cart" onclick="toggleCart()">✕</button>
+            </div>
+            <div id="cartItems" class="cart-items-list">
+                <div class="empty-cart">Keranjang kosong</div>
+            </div>
+            <div class="cart-footer">
+                @if (diskonAktif && isMember)
+                {
+                    <div class="cart-diskon-info">🎁 Diskon 15% akan dipotong saat bayar</div>
+                }
+                <div class="cart-total-row">
+                    <span class="fw-bold">Total</span>
+                    <span class="fw-bold text-success" id="cartTotal">Rp 0</span>
+                </div>
+                <button class="btn-checkout" onclick="checkout()">✅ Pesan Sekarang</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL SUCCESS -->
+    <div class="modal-overlay d-none" id="modalSuccess">
+        <div class="modal-success-card">
+            <div class="success-top">
+                <div class="success-icon">✅</div>
+                <h4 class="fw-bold mt-3 mb-1">Pesanan Berhasil!</h4>
+                <p class="text-muted small mb-0">Chef sedang memproses pesananmu</p>
+            </div>
+            <div style="height:1px;background:#f1f5f9;"></div>
+            <div class="success-info" id="successInfo"></div>
+            <div style="padding:14px 24px 0;">
+                <div class="success-items-label">Detail Pesanan</div>
+                <div class="success-items" id="successItems"></div>
+            </div>
+            <div class="success-total-row">
+                <span class="fw-bold">Total Pembayaran</span>
+                <span class="fw-bold text-success fs-5" id="successTotal"></span>
+            </div>
+            <button class="btn-success-close" onclick="closeSuccess()">Selesai</button>
+        </div>
+    </div>
+
+    <style>
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: #f8f9fa;
+            color: #1e293b;
+        }
+
+        /* TOAST */
+        .toast-notif {
+            position: fixed;
+            top: 80px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 9999;
+            padding: 10px 22px;
+            border-radius: 8px;
+            font-weight: 600;
+            font-size: 0.88rem;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.25);
+            white-space: nowrap;
+        }
+
+        .toast-success {
+            background: #14532d;
+            color: #86efac;
+            border: 1px solid #22c55e;
+        }
+
+        .toast-error {
+            background: #7f1d1d;
+            color: #fecaca;
+            border: 1px solid #dc2626;
+        }
+
+        /* HEADER */
+        .menu-header {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 64px;
+            background: #0f2d1f;
+            border-bottom: 1px solid #0f2d1f;
+            z-index: 200;
+        }
+
+        .header-inner {
+            max-width: 1200px;
+            margin: 0 auto;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 24px;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .btn-back {
+            color: #ffff;
+            text-decoration: none;
+            font-size: 0.88rem;
+            font-weight: 600;
+            padding: 8px 14px;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+            transition: all 0.15s;
+        }
+
+            .btn-back:hover {
+                background: #f8fafc;
+                color: #1e293b;
+            }
+
+        .header-brand {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .brand-dot {
+            width: 32px;
+            height: 32px;
+            background: #198754;
+            color: #fff;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 0.9rem;
+        }
+
+        .brand-name {
+            font-weight: 800;
+            font-size: 1rem;
+            color: #fff;
+        }
+
+        .session-info {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+        }
+
+        .session-name {
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: #f1f5f9;
+        }
+
+        .session-meja {
+            font-size: 0.72rem;
+            color: #86efac;
+        }
+
+        .btn-keluar {
+            padding: 7px 14px;
+            border: 1px solid #fecaca;
+            border-radius: 8px;
+            background: #fff;
+            color: #dc2626;
+            font-size: 0.82rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.15s;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
+
+            .btn-keluar:hover {
+                background: #fef2f2;
+            }
+
+        /* LAYOUT */
+        .menu-page {
+            display: flex;
+            margin-top: 64px;
+            min-height: calc(100vh - 64px);
+        }
+
+        /* SIDEBAR */
+        .menu-sidebar {
+            width: 220px;
+            flex-shrink: 0;
+            padding: 28px 16px;
+            position: sticky;
+            top: 64px;
+            height: calc(100vh - 64px);
+            overflow-y: auto;
+            background: #0f2d1f;
+            border-right: none;
+        }
+
+        .sidebar-title {
+            font-size: 0.7rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            color: #4ade80;
+            margin-bottom: 12px;
+            padding-left: 4px;
+        }
+
+        .cat-btn {
+            display: block;
+            width: 100%;
+            text-align: left;
+            padding: 10px 14px;
+            border: none;
+            border-radius: 10px;
+            background: transparent;
+            color: #86efac;
+            font-size: 0.88rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            margin-bottom: 4px;
+        }
+
+            .cat-btn:hover {
+                background: rgba(255,255,255,0.08);
+                color: #fff;
+            }
+
+            .cat-btn.active {
+                background: #198754;
+                color: #fff;
+                box-shadow: 0 2px 8px rgba(25,135,84,0.4);
+            }
+
+        .sidebar-member {
+            margin-top: 28px;
+            padding: 14px;
+            background: rgba(255,255,255,0.06);
+            border-radius: 12px;
+            border: 1px solid rgba(74,222,128,0.2);
+
+        }
+
+        .sm-title {
+            font-size: 0.7rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: #4ade80; 
+            margin-bottom: 6px;
+        }
+
+        .sm-name {
+            font-weight: 700;
+            color: #fff;
+            font-size: 0.88rem;
+        }
+
+        .sm-total {
+            font-size: 0.75rem;
+            color: #86efac;
+            margin-top: 2px;
+            margin-bottom: 8px;
+        }
+
+        .sm-diskon-badge {
+            background: linear-gradient(135deg,#198754,#20c997);
+            color: #fff;
+            padding: 6px 10px;
+            border-radius: 8px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            text-align: center;
+        }
+
+        .sm-progress {
+            font-size: 0.75rem;
+            color: #cbd5e1;
+            text-align: center;
+            padding: 6px 0;
+        }
+
+        /* MENU CONTENT */
+        .menu-content {
+            flex: 1;
+            padding: 28px 0 28px 28px;
+            min-width: 0;
+        }
+
+        .menu-content-header {
+            margin-bottom: 24px;
+        }
+
+        .menu-title {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: #0f172a;
+        }
+
+        .menu-sub {
+            font-size: 0.85rem;
+            color: #94a3b8;
+            margin-top: 2px;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 60px;
+            color: #94a3b8;
+        }
+
+        /* MENU LIST */
+        .menu-list {
+            background: #fff;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+        }
+
+        .menu-item-row {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            padding: 16px 20px;
+            border-bottom: 1px solid #f1f5f9;
+            transition: background 0.15s;
+        }
+
+            .menu-item-row:last-child {
+                border-bottom: none;
+            }
+
+            .menu-item-row:hover {
+                background: #f8fffe;
+            }
+
+        .item-img-wrap {
+            position: relative;
+            flex-shrink: 0;
+        }
+
+        .item-img {
+            width: 90px;
+            height: 90px;
+            object-fit: cover;
+            border-radius: 12px;
+        }
+
+        .item-img-ph {
+            width: 90px;
+            height: 90px;
+            background: #f1f5f9;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2rem;
+        }
+
+        .item-ribbon {
+            position: absolute;
+            top: -6px;
+            left: -6px;
+            background: #198754;
+            color: #fff;
+            font-size: 0.6rem;
+            font-weight: 800;
+            padding: 2px 7px;
+            border-radius: 6px;
+        }
+
+        .item-info {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            min-width: 0;
+        }
+
+        .item-top {
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        .item-badge {
+            display: inline-block;
+            font-size: 0.65rem;
+            background: #d1fae5;
+            color: #065f46;
+            padding: 2px 8px;
+            border-radius: 20px;
+            font-weight: 600;
+            width: fit-content;
+        }
+
+        .item-nama {
+            font-size: 1rem;
+            font-weight: 700;
+            color: #1e293b;
+            margin: 0;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .item-desc {
+            font-size: 0.78rem;
+            color: #94a3b8;
+            margin: 0;
+            overflow: hidden;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+        }
+
+        .item-bottom {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .item-harga-wrap {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .item-harga {
+            font-weight: 800;
+            color: #198754;
+            font-size: 0.95rem;
+        }
+
+        .item-coret {
+            font-size: 0.72rem;
+            color: #cbd5e1;
+            text-decoration: line-through;
+        }
+
+        .item-btn {
+            background: #198754;
+            color: #fff;
+            border: none;
+            padding: 8px 20px;
+            border-radius: 20px;
+            font-size: 0.82rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: background 0.2s;
+            white-space: nowrap;
+            flex-shrink: 0;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
+
+            .item-btn:hover {
+                background: #157347;
+            }
+
+        /* FLOATING CART */
+        .float-cart {
+            position: fixed;
+            bottom: 28px;
+            right: 28px;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+        }
+
+        .float-cart-fab {
+            width: 58px;
+            height: 58px;
+            border-radius: 50%;
+            background: #198754;
+            color: #fff;
+            border: none;
+            font-size: 1.3rem;
+            cursor: pointer;
+            box-shadow: 0 4px 16px rgba(25,135,84,0.4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            transition: transform 0.2s,box-shadow 0.2s;
+        }
+
+            .float-cart-fab:hover {
+                transform: scale(1.08);
+                box-shadow: 0 6px 24px rgba(25,135,84,0.5);
+            }
+
+        .cart-badge {
+            position: absolute;
+            top: -4px;
+            right: -4px;
+            background: #dc2626;
+            color: #fff;
+            border-radius: 20px;
+            font-size: 0.65rem;
+            font-weight: 800;
+            padding: 2px 6px;
+            min-width: 20px;
+            text-align: center;
+            border: 2px solid #fff;
+        }
+
+        .float-cart-panel {
+            position: absolute;
+            bottom: 68px;
+            right: 0;
+            width: 320px;
+            background: #fff;
+            border-radius: 16px;
+            box-shadow: 0 12px 40px rgba(0,0,0,0.15);
+            overflow: hidden;
+            transition: opacity 0.2s,transform 0.2s;
+            opacity: 1;
+            transform: translateY(0) scale(1);
+            transform-origin: bottom right;
+        }
+
+        .float-cart.collapsed .float-cart-panel {
+            opacity: 0;
+            transform: translateY(12px) scale(0.97);
+            pointer-events: none;
+        }
+
+        .float-cart-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 14px 16px;
+            border-bottom: 1px solid #f1f5f9;
+            font-size: 0.95rem;
+        }
+
+        .btn-close-cart {
+            background: none;
+            border: none;
+            color: #94a3b8;
+            font-size: 0.9rem;
+            cursor: pointer;
+            padding: 0;
+        }
+
+            .btn-close-cart:hover {
+                color: #ef4444;
+            }
+
+        .cart-items-list {
+            max-height: 240px;
+            overflow-y: auto;
+            padding: 8px 14px;
+        }
+
+            .cart-items-list::-webkit-scrollbar {
+                width: 3px;
+            }
+
+            .cart-items-list::-webkit-scrollbar-thumb {
+                background: #e2e8f0;
+                border-radius: 4px;
+            }
+
+        .empty-cart {
+            text-align: center;
+            color: #94a3b8;
+            padding: 20px;
+            font-size: 0.85rem;
+        }
+
+        .cart-item-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 7px 0;
+            border-bottom: 1px solid #f8fafc;
+            font-size: 0.82rem;
+        }
+
+            .cart-item-row:last-child {
+                border-bottom: none;
+            }
+
+        .cart-item-nama {
+            flex: 1;
+            color: #1e293b;
+            font-weight: 500;
+        }
+
+        .cart-item-qty {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .qty-btn {
+            background: #f1f5f9;
+            border: none;
+            color: #374151;
+            width: 22px;
+            height: 22px;
+            border-radius: 6px;
+            font-size: 0.85rem;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: 0.15s;
+        }
+
+            .qty-btn:hover {
+                background: #e2e8f0;
+            }
+
+        .cart-item-sub {
+            color: #198754;
+            font-weight: 700;
+            min-width: 68px;
+            text-align: right;
+            font-size: 0.82rem;
+        }
+
+        .cart-item-del {
+            background: none;
+            border: none;
+            color: #cbd5e1;
+            cursor: pointer;
+            font-size: 0.75rem;
+            padding: 0;
+        }
+
+            .cart-item-del:hover {
+                color: #ef4444;
+            }
+
+        .cart-footer {
+            padding: 12px 14px 16px;
+            border-top: 1px solid #f1f5f9;
+        }
+
+        .cart-diskon-info {
+            background: #f0fdf4;
+            border: 1px solid #bbf7d0;
+            color: #166534;
+            border-radius: 8px;
+            padding: 6px 10px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            margin-bottom: 10px;
+            text-align: center;
+        }
+
+        .cart-total-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .btn-checkout {
+            width: 100%;
+            padding: 11px;
+            border: none;
+            border-radius: 10px;
+            background: #198754;
+            color: #fff;
+            font-weight: 700;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: background 0.2s;
+            font-family: 'Plus Jakarta Sans',sans-serif;
+        }
+
+            .btn-checkout:hover {
+                background: #157347;
+            }
+
+        /* MODAL SUCCESS */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(10,15,30,0.75);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 2000;
+            backdrop-filter: blur(4px);
+        }
+
+            .modal-overlay:not(.d-none) {
+                display: flex;
+            }
+
+        .modal-success-card {
+            background: #fff;
+            border-radius: 24px;
+            width: 100%;
+            max-width: 420px;
+            margin: 16px;
+            overflow: hidden;
+            box-shadow: 0 24px 60px rgba(0,0,0,0.2);
+            animation: popIn 0.3s ease;
+        }
+
+        @@keyframes popIn {
+            from {
+                transform: scale(0.85);
+                opacity: 0
+            }
+
+            to {
+                transform: scale(1);
+                opacity: 1
+            }
+        }
+            transform: scale(0.85);
+            opacity: 0
+        }
+
+        to {
+            transform: scale(1);
+            opacity: 1
+        }
+
+        }
+
+        .success-top {
+            background: linear-gradient(135deg,#f0fdf4,#dcfce7);
+            padding: 32px 28px 24px;
+            text-align: center;
+        }
+
+        .success-icon {
+            font-size: 3rem;
+            line-height: 1;
+        }
+
+        .success-info {
+            padding: 16px 24px 0;
+            font-size: 0.88rem;
+            color: #475569;
+            line-height: 1.7;
+        }
+
+        .success-items-label {
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            color: #94a3b8;
+            margin-bottom: 8px;
+        }
+
+        .success-items {
+            font-size: 0.85rem;
+        }
+
+        .success-item-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 5px 0;
+            border-bottom: 1px solid #f8fafc;
+            color: #334155;
+        }
+
+            .success-item-row:last-child {
+                border-bottom: none;
+            }
+
+        .success-total-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin: 16px 24px 0;
+            padding-top: 14px;
+            border-top: 2px solid #f1f5f9;
+        }
+
+        .btn-success-close {
+            display: block;
+            width: calc(100% - 48px);
+            margin: 16px 24px 24px;
+            padding: 12px;
+            border: none;
+            border-radius: 12px;
+            background: #198754;
+            color: #fff;
+            font-weight: 700;
+            font-size: 0.95rem;
+            cursor: pointer;
+            transition: background 0.2s;
+            font-family: 'Plus Jakarta Sans',sans-serif;
+        }
+
+            .btn-success-close:hover {
+                background: #157347;
+            }
+    </style>
+
+    <script>
+        const token = document.querySelector('input[name=__RequestVerificationToken]')?.value ?? '';
+
+        function filterMenu(e, kategori) {
+            document.querySelectorAll('.menu-item').forEach(item => {
+                item.style.display = (kategori === 'semua' || item.dataset.kategori === kategori) ? '' : 'none';
+            });
+            document.querySelectorAll('.cat-btn').forEach(btn => btn.classList.remove('active'));
+            e.target.classList.add('active');
+        }
+
+        function showToast(msg, type = 'success') {
+            const t = document.getElementById('toast-notif');
+            t.textContent = (type === 'success' ? '✅ ' : '❌ ') + msg;
+            t.className = `toast-notif toast-${type}`;
+            t.classList.remove('d-none');
+            clearTimeout(t._timer);
+            t._timer = setTimeout(() => t.classList.add('d-none'), 2800);
+        }
+
+        function rp(n) { return 'Rp ' + Number(n).toLocaleString('id-ID'); }
+
+        async function loadKeranjang() {
+            const res  = await fetch('/Order/GetKeranjang');
+            const data = await res.json();
+            renderCart(data);
+        }
+
+        function renderCart(data) {
+            const badge = document.getElementById('cartCount');
+            const total = document.getElementById('cartTotal');
+            const list  = document.getElementById('cartItems');
+            if (!badge) return;
+            badge.textContent = data.count;
+            total.textContent = rp(data.total);
+            if (!data.items.length) {
+                list.innerHTML = '<div class="empty-cart">Keranjang kosong</div>';
+                return;
+            }
+            list.innerHTML = data.items.map(item => `
+                <div class="cart-item-row">
+                    <span class="cart-item-nama">${item.nama}</span>
+                    <div class="cart-item-qty">
+                        <button class="qty-btn" onclick="kurangi(${item.id})">−</button>
+                        <span style="min-width:18px;text-align:center">${item.jumlah}</span>
+                        <button class="qty-btn" onclick="tambahKeranjang(${item.id},'')">+</button>
+                    </div>
+                    <span class="cart-item-sub">${rp(item.subtotal)}</span>
+                    <button class="cart-item-del" onclick="hapus(${item.id})" title="Hapus">✕</button>
+                </div>
+            `).join('');
+        }
+
+        async function tambahKeranjang(menuId, nama) {
+            const res  = await fetch('/Order/TambahKeranjang', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: `menuId=${menuId}&jumlah=1&__RequestVerificationToken=${encodeURIComponent(token)}`
+            });
+            const data = await res.json();
+            if (data.ok) {
+                showToast(nama ? `${nama} ditambahkan!` : 'Ditambahkan!');
+                loadKeranjang();
+                document.getElementById('floatCart')?.classList.remove('collapsed');
+            } else {
+                showToast(data.msg, 'error');
+            }
+        }
+
+        async function kurangi(menuId) {
+            const res = await fetch('/Order/KurangiKeranjang', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: `menuId=${menuId}&__RequestVerificationToken=${encodeURIComponent(token)}`
+            });
+            const data = await res.json();
+            if (data.ok) loadKeranjang();
+        }
+
+        async function hapus(menuId) {
+            const res = await fetch('/Order/HapusDariKeranjang', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: `menuId=${menuId}&__RequestVerificationToken=${encodeURIComponent(token)}`
+            });
+            const data = await res.json();
+            if (data.ok) loadKeranjang();
+        }
+
+        async function checkout() {
+            const btn = document.querySelector('.btn-checkout');
+            btn.disabled = true; btn.textContent = 'Memproses...';
+            const res = await fetch('/Order/Checkout', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: `__RequestVerificationToken=${encodeURIComponent(token)}`
+            });
+            const data = await res.json();
+            btn.disabled = false; btn.textContent = '✅ Pesan Sekarang';
+            if (data.ok) { loadKeranjang(); showSuccess(data); }
+            else { showToast(data.msg, 'error'); }
+        }
+
+        function showSuccess(d) {
+            document.getElementById('successInfo').innerHTML = `
+                <div><b>Order #${d.orderId}</b></div>
+                <div>👤 ${d.namaGuest} · Meja ${d.meja}</div>
+                <div>🕐 ${d.waktu}</div>
+            `;
+            document.getElementById('successItems').innerHTML = d.items.map(i => `
+                <div class="success-item-row">
+                    <span>${i.nama} × ${i.jumlah}</span>
+                    <span>${rp(i.subtotal)}</span>
+                </div>
+            `).join('');
+            document.getElementById('successTotal').textContent = rp(d.total);
+            document.getElementById('modalSuccess').classList.remove('d-none');
+            document.getElementById('floatCart').classList.add('collapsed');
+        }
+
+        function closeSuccess() { document.getElementById('modalSuccess').classList.add('d-none'); }
+        function toggleCart()   { document.getElementById('floatCart').classList.toggle('collapsed'); }
+
+        document.addEventListener('DOMContentLoaded', loadKeranjang);
+    </script>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>

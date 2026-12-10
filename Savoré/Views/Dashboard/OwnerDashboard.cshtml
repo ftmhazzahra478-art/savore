@@ -1,0 +1,548 @@
+﻿@{
+    ViewData["Title"] = "Beranda Owner";
+    Layout = null;
+
+    var ownerNama = ViewBag.OwnerNama as string ?? "";
+    var revenueThisMonth = (decimal)(ViewBag.RevenueThisMonth ?? 0m);
+    var revenueLastMonth = (decimal)(ViewBag.RevenueLastMonth ?? 0m);
+    var growth = (double)(ViewBag.Growth ?? 0.0);
+    var totalOrdersMonth = (int)(ViewBag.TotalOrdersMonth ?? 0);
+    var totalOrdersToday = (int)(ViewBag.TotalOrdersToday ?? 0);
+    var revenueTodayVal = (decimal)(ViewBag.RevenueToday ?? 0m);
+    var dailyRevenueJson = ViewBag.DailyRevenue as string ?? "[]";
+    var topMenusJson = ViewBag.TopMenus as string ?? "[]";
+}
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Owner — Savoré</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+
+    <div class="layout">
+
+        <!-- SIDEBAR -->
+        <aside class="sidebar">
+            <div class="sidebar-brand">
+                <div class="brand-icon">S</div>
+                <div>
+                    <div class="brand-name">Savoré</div>
+                    <div class="brand-role">Owner</div>
+                </div>
+            </div>
+            <nav class="sidebar-nav">
+                <a href="#" class="nav-link active">📊 Beranda</a>
+                <a href="#revenue" class="nav-link">💰 Pendapatan</a>
+                <a href="#topmenu" class="nav-link">🍱 Menu Terlaris</a>
+            </nav>
+            <div class="sidebar-bottom">
+                <form asp-controller="Owner" asp-action="Logout" method="post" style="margin-top:10px;">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn-logout">↩ Keluar</button>
+                </form>
+            </div>
+        </aside>
+
+        <!-- MAIN -->
+        <main class="main">
+
+            <!-- TOPBAR -->
+            <div class="topbar">
+                <div>
+                    <h1 class="page-title">Laporan Penjualan</h1>
+                    <p class="page-sub">Selamat datang, <strong>@ownerNama</strong> — data bulan ini</p>
+                </div>
+                <div class="topbar-badge">
+                    📅 @DateTime.Now.ToString("MMMM yyyy")
+                </div>
+            </div>
+
+            <!-- STAT CARDS -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-top">
+                        <div class="stat-label">Pendapatan Hari Ini</div>
+                        <div class="stat-icon green">💰</div>
+                    </div>
+                    <div class="stat-num">Rp @revenueTodayVal.ToString("N0")</div>
+                    <div class="stat-sub">@totalOrdersToday order selesai hari ini</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-top">
+                        <div class="stat-label">Pendapatan Bulan Ini</div>
+                        <div class="stat-icon blue">📈</div>
+                    </div>
+                    <div class="stat-num">Rp @revenueThisMonth.ToString("N0")</div>
+                    <div class="stat-sub">@totalOrdersMonth order selesai bulan ini</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-top">
+                        <div class="stat-label">Bulan Lalu</div>
+                        <div class="stat-icon slate">🗓️</div>
+                    </div>
+                    <div class="stat-num">Rp @revenueLastMonth.ToString("N0")</div>
+                    <div class="stat-sub">Pembanding periode sebelumnya</div>
+                </div>
+                <div class="stat-card @(growth >= 0 ? "card-positive" : "card-negative")">
+                    <div class="stat-top">
+                        <div class="stat-label">Pertumbuhan</div>
+                        <div class="stat-icon @(growth >= 0 ? "green" : "red")">@(growth >= 0 ? "📈" : "📉")</div>
+                    </div>
+                    <div class="stat-num @(growth >= 0 ? "text-green" : "text-red")">
+                        @(growth >= 0 ? "+" : "")@growth%
+                    </div>
+                    <div class="stat-sub">Dibanding bulan lalu</div>
+                </div>
+            </div>
+
+            <!-- CHART REVENUE -->
+            <div class="section-card" id="revenue">
+                <div class="section-header">
+                    <h2 class="section-title">Pendapatan 30 Hari Terakhir</h2>
+                </div>
+                <div class="chart-wrap">
+                    <canvas id="revenueChart"></canvas>
+                </div>
+            </div>
+
+            <!-- TOP MENU -->
+            <div class="section-card" id="topmenu">
+                <div class="section-header">
+                    <h2 class="section-title">Menu Terlaris Bulan Ini</h2>
+                </div>
+                <div id="topMenuList" class="top-menu-list"></div>
+            </div>
+
+        </main>
+    </div>
+
+    <style>
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: #f1f5f9;
+            color: #1e293b;
+        }
+
+        .layout {
+            display: flex;
+            min-height: 100vh;
+        }
+
+        /* SIDEBAR */
+        .sidebar {
+            width: 220px;
+            background: #0f2d1f;
+            border-right: 1px solid #0f2d1f;
+            display: flex;
+            flex-direction: column;
+            padding: 24px 16px;
+            position: fixed;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            z-index: 100;
+        }
+
+        .sidebar-brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding-bottom: 24px;
+            border-bottom: 1px solid #f1f5f9;
+            margin-bottom: 24px;
+        }
+
+        .brand-icon {
+            width: 40px;
+            height: 40px;
+            background: #198754;
+            color: #fff;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 1.1rem;
+        }
+
+        .brand-name {
+            font-weight: 800;
+            font-size: 1rem;
+            color: #fff;
+        }
+
+        .brand-role {
+            font-size: 0.72rem;
+            color: #94a3b8;
+            font-weight: 500;
+        }
+
+        .sidebar-nav {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .nav-link {
+            padding: 10px 14px;
+            border-radius: 10px;
+            color: #64748b;
+            text-decoration: none;
+            font-size: 0.88rem;
+            font-weight: 600;
+            transition: all 0.15s;
+        }
+
+            .nav-link:hover {
+                background: #f8fafc;
+                color: #1e293b;
+            }
+
+            .nav-link.active {
+                box-shadow: 0 2px 8px rgba(25,135,84,0.4);
+                color: #4ade80;
+            }
+
+        .sidebar-bottom {
+            padding-top: 16px;
+            border-top: 1px solid #0f2d1f;
+        }
+
+
+        .btn-logout {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            background: #fff;
+            color: #64748b;
+            font-size: 0.88rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s;
+            font-family: 'Plus Jakarta Sans',sans-serif;
+        }
+
+            .btn-logout:hover {
+                background: #fef2f2;
+                color: #dc2626;
+                border-color: #fecaca;
+            }
+
+        /* MAIN */
+        .main {
+            margin-left: 220px;
+            flex: 1;
+            padding: 32px;
+            max-width: calc(100vw - 220px);
+        }
+
+        /* TOPBAR */
+        .topbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 28px;
+        }
+
+        .page-title {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: #0f172a;
+        }
+
+        .page-sub {
+            font-size: 0.82rem;
+            color: #94a3b8;
+            margin-top: 2px;
+        }
+
+        .topbar-badge {
+            background: #f0fdf4;
+            color: #166534;
+            border: 1px solid #bbf7d0;
+            border-radius: 20px;
+            padding: 6px 14px;
+            font-size: 0.78rem;
+            font-weight: 600;
+        }
+
+        /* STATS */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(4,1fr);
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .stat-card {
+            background: #fff;
+            border-radius: 14px;
+            padding: 20px;
+            border: 1px solid #e2e8f0;
+            transition: transform 0.15s,box-shadow 0.15s;
+        }
+
+            .stat-card:hover {
+                transform: translateY(-2px);
+                box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+            }
+
+            .stat-card.card-positive {
+                border-color: #bbf7d0;
+                background: #f0fdf4;
+            }
+
+            .stat-card.card-negative {
+                border-color: #fecaca;
+                background: #fef2f2;
+            }
+
+        .stat-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+
+        .stat-label {
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .stat-icon {
+            width: 34px;
+            height: 34px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1rem;
+        }
+
+            .stat-icon.green {
+                background: #dcfce7;
+            }
+
+            .stat-icon.blue {
+                background: #dbeafe;
+            }
+
+            .stat-icon.slate {
+                background: #f1f5f9;
+            }
+
+            .stat-icon.red {
+                background: #fee2e2;
+            }
+
+        .stat-num {
+            font-size: 1.35rem;
+            font-weight: 800;
+            color: #0f172a;
+            margin-bottom: 4px;
+        }
+
+            .stat-num.text-green {
+                color: #198754;
+            }
+
+            .stat-num.text-red {
+                color: #dc2626;
+            }
+
+        .stat-sub {
+            font-size: 0.75rem;
+            color: #94a3b8;
+        }
+
+        /* SECTION CARD */
+        .section-card {
+            background: #fff;
+            border-radius: 14px;
+            border: 1px solid #e2e8f0;
+            padding: 24px;
+            margin-bottom: 24px;
+        }
+
+        .section-header {
+            margin-bottom: 20px;
+        }
+
+        .section-title {
+            font-size: 1rem;
+            font-weight: 700;
+            color: #0f172a;
+        }
+
+        /* CHART */
+        .chart-wrap {
+            height: 280px;
+            position: relative;
+        }
+
+        /* TOP MENU */
+        .top-menu-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .top-menu-item {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 12px 16px;
+            background: #f8fafc;
+            border-radius: 12px;
+            border: 1px solid #f1f5f9;
+        }
+
+        .top-menu-rank {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: #198754;
+            color: #fff;
+            font-size: 0.78rem;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+            .top-menu-rank.gold {
+                background: #f59e0b;
+            }
+
+            .top-menu-rank.silver {
+                background: #94a3b8;
+            }
+
+            .top-menu-rank.bronze {
+                background: #b45309;
+            }
+
+        .top-menu-nama {
+            flex: 1;
+            font-weight: 700;
+            font-size: 0.92rem;
+            color: #1e293b;
+        }
+
+        .top-menu-bar-wrap {
+            flex: 2;
+            background: #e2e8f0;
+            border-radius: 20px;
+            height: 8px;
+            overflow: hidden;
+        }
+
+        .top-menu-bar {
+            height: 100%;
+            background: #198754;
+            border-radius: 20px;
+            transition: width 0.6s ease;
+        }
+
+        .top-menu-qty {
+            font-weight: 700;
+            font-size: 0.88rem;
+            color: #198754;
+            min-width: 60px;
+            text-align: right;
+        }
+    </style>
+
+    <script>
+        // Chart revenue
+        const dailyData = @Html.Raw(dailyRevenueJson);
+        const topData   = @Html.Raw(topMenusJson);
+
+        const ctx = document.getElementById('revenueChart').getContext('2d');
+        new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: dailyData.map(d => d.date),
+                datasets: [{
+                    label: 'Revenue',
+                    data: dailyData.map(d => d.total),
+                    borderColor: '#198754',
+                    backgroundColor: 'rgba(25,135,84,0.08)',
+                    borderWidth: 2.5,
+                    pointBackgroundColor: '#198754',
+                    pointRadius: 3,
+                    pointHoverRadius: 6,
+                    fill: true,
+                    tension: 0.4
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: ctx => 'Rp ' + ctx.parsed.y.toLocaleString('id-ID')
+                        }
+                    }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        grid: { color: '#f1f5f9' },
+                        ticks: {
+                            callback: v => 'Rp ' + (v >= 1000000
+                                ? (v/1000000).toFixed(1) + 'jt'
+                                : (v/1000).toFixed(0) + 'rb'),
+                            font: { size: 11 }
+                        }
+                    },
+                    x: {
+                        grid: { display: false },
+                        ticks: { font: { size: 11 } }
+                    }
+                }
+            }
+        });
+
+        // Top menu list
+        const maxQty = topData.length ? Math.max(...topData.map(d => d.qty)) : 1;
+        const rankClass = i => i === 0 ? 'gold' : i === 1 ? 'silver' : i === 2 ? 'bronze' : '';
+        const list = document.getElementById('topMenuList');
+
+        if (!topData.length) {
+            list.innerHTML = '<div style="text-align:center;color:#94a3b8;padding:24px;font-size:0.88rem;">Belum ada data penjualan bulan ini.</div>';
+        } else {
+            list.innerHTML = topData.map((item, i) => `
+                <div class="top-menu-item">
+                    <div class="top-menu-rank ${rankClass(i)}">${i + 1}</div>
+                    <div class="top-menu-nama">${item.nama}</div>
+                    <div class="top-menu-bar-wrap">
+                        <div class="top-menu-bar" style="width:${Math.round(item.qty / maxQty * 100)}%"></div>
+                    </div>
+                    <div class="top-menu-qty">${item.qty}x terjual</div>
+                </div>
+            `).join('');
+        }
+    </script>
+
+</body>
+</html>

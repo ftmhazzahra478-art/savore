@@ -1,0 +1,1024 @@
+﻿@model List<Savoré.Models.Users>
+
+@{
+    ViewData["Title"] = "Admin Dashboard";
+    Layout = null;
+}
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin — Savoré</title>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+
+    <div class="layout">
+
+        <!-- SIDEBAR -->
+        <aside class="sidebar">
+            <div class="sidebar-brand">
+                <div class="brand-icon">S</div>
+                <div>
+                    <div class="brand-name">Savoré</div>
+                    <div class="brand-role">Admin</div>
+                </div>
+            </div>
+            <nav class="sidebar-nav">
+                <a href="#" class="nav-link active">👥 Pengguna Manajemen</a>
+            </nav>
+            <div class="sidebar-bottom">
+                <form asp-action="Logout" asp-controller="Dashboard" method="post">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn-logout">↩ Keluar</button>
+                </form>
+            </div>
+        </aside>
+
+        <!-- MAIN -->
+        <main class="main">
+
+            <!-- TOPBAR -->
+            <div class="topbar">
+                <div>
+                    <h1 class="page-title">Manajemen Pengguna</h1>
+                    <p class="page-sub">Halo Admin, hari ini ada @Model.Count pengguna terdaftar.</p>
+                </div>
+            </div>
+
+            @if (TempData["Message"] != null || TempData["Error"] != null)
+            {
+                <div class="toast @(TempData["Error"] != null ? "error" : "success")">
+                    @(TempData["Message"] ?? TempData["Error"])
+                </div>
+            }
+
+            <!-- STATS -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-top">
+                        <div class="stat-label">Total Pengguna</div>
+                        <div class="stat-icon blue">👥</div>
+                    </div>
+                    <div class="stat-num">@Model.Count</div>
+                    <div class="stat-sub">Terdaftar di sistem</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-top">
+                        <div class="stat-label">Pengguna Aktif</div>
+                        <div class="stat-icon green">✅</div>
+                    </div>
+                    <div class="stat-num green-num">@Model.Count(u => u.IsActive)</div>
+                    <div class="stat-sub">Dapat masuk sekarang</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-top">
+                        <div class="stat-label">Sistem Status</div>
+                        <div class="stat-icon green">🟢</div>
+                    </div>
+                    <div class="stat-num green-num" style="font-size:1.1rem;margin-top:8px;">Aktif</div>
+                    <div class="stat-sub">Semua layanan aktif</div>
+                </div>
+            </div>
+
+            <!-- USER GRID -->
+            <div class="user-grid">
+                @foreach (var user in Model)
+                {
+                    <div class="user-card @(!user.IsActive ? "inactive" : "")">
+                        <div class="user-card-header">
+                            <div class="avatar">@user.Nama.Substring(0, 1).ToUpper()</div>
+                            <div class="user-info">
+                                <h3>@user.Nama</h3>
+                                <span class="badge-role">@user.Role</span>
+                            </div>
+                            <div class="status-dot @(user.IsActive ? "online" : "offline")"></div>
+                        </div>
+                        <div class="user-card-body">
+                            <div class="info-row">
+                                <span>Status:</span>
+                                <strong>@(user.IsActive ? "Aktif" : "Nonaktif")</strong>
+                            </div>
+                            <div class="info-row">
+                                <span>Bergabung:</span>
+                                <small>@user.CreatedAt.ToString("dd MMM yyyy")</small>
+                            </div>
+                        </div>
+                        <div class="user-card-actions">
+                            @if (user.Nama != ViewBag.CurrentNama)
+                            {
+                                <button class="action-btn" title="Edit" onclick="openEditUser(@user.Id, '@Html.Raw(user.Nama.Replace("'", "\\'"))', '@user.Role')">✏️</button>
+                                <button class="action-btn" title="Reset" onclick="openResetPassword(@user.Id, '@Html.Raw(user.Nama.Replace("'", "\\'"))')">🔑</button>
+                                <form asp-action="ToggleUser" method="post" style="display:inline;">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@user.Id" />
+                                    <button type="submit" class="action-btn">@(user.IsActive ? "🔒" : "🔓")</button>
+                                </form>
+                                <form asp-action="DeleteUser" method="post" style="display:inline;" onsubmit="return confirm('Hapus user @user.Nama?');">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@user.Id" />
+                                    <button type="submit" class="action-btn delete">🗑️</button>
+                                </form>
+                            }
+                            else
+                            {
+                                <span class="self-label">Akun Anda</span>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <!-- FORM TAMBAH USER -->
+            <section id="addUserSection" class="floating-form-card">
+                <h2>Tambah Pengguna Baru</h2>
+
+                <div class="add-err-msg" id="errTambahUser"></div>
+
+                <form asp-action="CreateUser" method="post" class="modern-form"
+                      novalidate onsubmit="return validasiTambahUser(event)">
+                    @Html.AntiForgeryToken()
+                    <div class="input-group">
+                        <input type="text" name="Nama" id="addNama" placeholder="Nama Lengkap" oninput="clearAddErr()" />
+                        <input type="password" name="Password" id="addPassword" placeholder="Kata Sandi" oninput="clearAddErr()" />
+                        <select name="Role" id="addRole" onchange="clearAddErr()">
+                            <option value="">Pilih Role...</option>
+                            <option value="Kasir">Kasir</option>
+                            <option value="Supervisor">Supervisor</option>
+                            <option value="Chef">Chef</option>
+                            <option value="Owner">Owner</option>
+                        </select>
+                        <button type="submit" class="btn-submit-gradient">Simpan Pengguna</button>
+                    </div>
+                </form>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- MODAL EDIT USER -->
+    <div class="modal-overlay" id="modalEditUser">
+        <div class="modal-box" style="width:440px;">
+            <div class="modal-header">
+                <div class="modal-header-left">
+                    <div class="modal-header-icon">✏️</div>
+                    <span>Ubah Pengguna</span>
+                </div>
+                <button class="modal-close" onclick="closeModal('modalEditUser')">✕</button>
+            </div>
+            <div class="modal-body">
+                <form asp-action="EditUser" asp-controller="Dashboard" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" id="editUserId" />
+                    <div class="form-group">
+                        <label class="form-label">Nama</label>
+                        <input type="text" name="Nama" id="editUserNama" class="form-input" required />
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Role</label>
+                        <select name="Role" id="editUserRole" class="form-input">
+                            <option value="Kasir">Kasir</option>
+                            <option value="Supervisor">Supervisor</option>
+                            <option value="Chef">Chef</option>
+                            <option value="Owner">Owner</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Kata Sandi Baru (Opsional)</label>
+                        <input type="password" name="NewPassword" class="form-input" placeholder="Kosongkan jika tidak diubah" />
+                    </div>
+                    <div class="modal-actions">
+                        <button type="button" class="btn-secondary" onclick="closeModal('modalEditUser')">Batal</button>
+                        <button type="submit" class="btn-primary">Simpan Perubahan</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL RESET PASSWORD -->
+    <div class="modal-overlay" id="modalResetPassword">
+        <div class="modal-box" style="width:420px;">
+            <div class="modal-header">
+                <div class="modal-header-left">
+                    <div class="modal-header-icon">🔑</div>
+                    <span>Atur Ulang Kata Sandi</span>
+                </div>
+                <button class="modal-close" onclick="closeModal('modalResetPassword')">✕</button>
+            </div>
+            <div class="modal-body">
+                <form asp-action="ResetUserPassword" asp-controller="Dashboard" method="post"
+                      novalidate onsubmit="return validasiResetPassword(event)">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" id="resetUserId" />
+
+                    <div class="form-group">
+                        <label class="form-label">Nama Pengguna</label>
+                        <input type="text" id="resetUserNama" class="form-input" readonly />
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Kata Sandi Baru</label>
+                        <input type="password" name="NewPassword" id="newPassword"
+                               class="form-input" placeholder="Masukkan password baru"
+                               oninput="clearResetErr()" />
+                        <div class="reset-err-msg" id="errNewPassword">❌ Kata sandi baru tidak boleh kosong!</div>
+                    </div>
+
+                    <div class="modal-actions">
+                        <button type="button" class="btn-secondary" onclick="closeModal('modalResetPassword')">Batal</button>
+                        <button type="submit" class="btn-primary">Atur Ulang Kata Sandi</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <style>
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            background: #f1f5f9;
+            color: #1e293b;
+        }
+
+        .layout {
+            display: flex;
+            min-height: 100vh;
+        }
+
+        /* SIDEBAR */
+        .sidebar {
+            width: 220px;
+            background: #0f2d1f;
+            display: flex;
+            flex-direction: column;
+            padding: 24px 16px;
+            position: fixed;
+            top: 0;
+            left: 0;
+            bottom: 0;
+            z-index: 100;
+        }
+
+        .sidebar-brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding-bottom: 24px;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            margin-bottom: 24px;
+        }
+
+        .brand-icon {
+            width: 40px;
+            height: 40px;
+            background: #198754;
+            color: #fff;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 1.1rem;
+            flex-shrink: 0;
+        }
+
+        .brand-name {
+            font-weight: 800;
+            font-size: 1rem;
+            color: #fff;
+        }
+
+        .brand-role {
+            font-size: 0.72rem;
+            color: #86efac;
+            font-weight: 500;
+        }
+
+        .sidebar-nav {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .nav-link {
+            padding: 10px 14px;
+            border-radius: 10px;
+            color: #86efac;
+            text-decoration: none;
+            font-size: 0.88rem;
+            font-weight: 600;
+            transition: all 0.15s;
+        }
+
+            .nav-link:hover {
+                background: rgba(255,255,255,0.08);
+                color: #fff;
+            }
+
+            .nav-link.active {
+                background: #198754;
+                color: #fff;
+                box-shadow: 0 2px 8px rgba(25,135,84,0.4);
+            }
+
+        .sidebar-bottom {
+            padding-top: 16px;
+            border-top: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .btn-logout {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid rgba(255,255,255,0.15);
+            border-radius: 10px;
+            background: rgba(255,255,255,0.05);
+            color: #fff;
+            font-size: 0.88rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+        }
+
+            .btn-logout:hover {
+                background: #fef2f2;
+                color: #dc2626;
+                border-color: #fecaca;
+            }
+
+        /* MAIN */
+        .main {
+            margin-left: 220px;
+            flex: 1;
+            padding: 32px;
+            max-width: calc(100vw - 220px);
+        }
+
+        .topbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 28px;
+        }
+
+        .page-title {
+            font-size: 1.5rem;
+            font-weight: 800;
+            color: #0f172a;
+        }
+
+        .page-sub {
+            font-size: 0.82rem;
+            color: #94a3b8;
+            margin-top: 2px;
+        }
+
+        /* TOAST */
+        .toast {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 12px 22px;
+            border-radius: 12px;
+            color: #fff;
+            font-weight: 600;
+            font-size: 0.88rem;
+            z-index: 9999;
+            animation: slideIn 0.3s ease;
+        }
+
+            .toast.success {
+                background: #198754;
+            }
+
+            .toast.error {
+                background: #dc2626;
+            }
+
+        @@keyframes slideIn {
+            from {
+                transform: translateX(120%);
+                opacity: 0;
+            }
+
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        /* STATS */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 16px;
+            margin-bottom: 28px;
+        }
+
+        .stat-card {
+            background: #fff;
+            border-radius: 14px;
+            padding: 20px;
+            border: 1px solid #e2e8f0;
+            transition: transform 0.15s, box-shadow 0.15s;
+        }
+
+            .stat-card:hover {
+                transform: translateY(-2px);
+                box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+            }
+
+        .stat-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 12px;
+        }
+
+        .stat-label {
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .stat-icon {
+            width: 34px;
+            height: 34px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1rem;
+        }
+
+            .stat-icon.green {
+                background: #dcfce7;
+            }
+
+            .stat-icon.blue {
+                background: #dbeafe;
+            }
+
+        .stat-num {
+            font-size: 2rem;
+            font-weight: 800;
+            color: #0f172a;
+            margin-bottom: 4px;
+        }
+
+        .green-num {
+            color: #198754;
+        }
+
+        .stat-sub {
+            font-size: 0.75rem;
+            color: #94a3b8;
+        }
+
+        /* USER GRID */
+        .user-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 16px;
+            margin-bottom: 32px;
+        }
+
+        .user-card {
+            background: #fff;
+            border-radius: 14px;
+            padding: 20px;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+            transition: transform 0.15s, box-shadow 0.15s;
+        }
+
+            .user-card:hover {
+                transform: translateY(-3px);
+                box-shadow: 0 6px 20px rgba(0,0,0,0.08);
+            }
+
+            .user-card.inactive {
+                opacity: 0.6;
+                filter: grayscale(0.4);
+            }
+
+        .user-card-header {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            position: relative;
+            margin-bottom: 14px;
+        }
+
+        .avatar {
+            width: 46px;
+            height: 46px;
+            background: #198754;
+            color: #fff;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 1.1rem;
+            flex-shrink: 0;
+        }
+
+        .user-info h3 {
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: #0f172a;
+            margin: 0 0 4px;
+        }
+
+        .badge-role {
+            font-size: 0.68rem;
+            background: #f0fdf4;
+            color: #166534;
+            border: 1px solid #bbf7d0;
+            padding: 2px 8px;
+            border-radius: 20px;
+            font-weight: 600;
+        }
+
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            position: absolute;
+            top: 0;
+            right: 0;
+        }
+
+        .online {
+            background: #22c55e;
+            box-shadow: 0 0 6px #22c55e;
+        }
+
+        .offline {
+            background: #94a3b8;
+        }
+
+        .user-card-body {
+            margin-bottom: 14px;
+        }
+
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.83rem;
+            color: #475569;
+            padding: 4px 0;
+            border-bottom: 1px solid #f8fafc;
+        }
+
+            .info-row:last-child {
+                border-bottom: none;
+            }
+
+        .user-card-actions {
+            display: flex;
+            gap: 8px;
+            padding-top: 12px;
+            border-top: 1px solid #f1f5f9;
+            flex-wrap: wrap;
+        }
+
+        .action-btn {
+            background: #fff;
+            border: 1px solid #e2e8f0;
+            padding: 7px 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.88rem;
+            transition: 0.15s;
+        }
+
+            .action-btn:hover {
+                background: #f8fafc;
+                border-color: #cbd5e1;
+            }
+
+            .action-btn.delete:hover {
+                background: #fef2f2;
+                border-color: #fecaca;
+            }
+
+        .self-label {
+            font-size: 0.75rem;
+            color: #94a3b8;
+            font-style: italic;
+        }
+
+        /* FORM TAMBAH */
+        .floating-form-card {
+            background: #fff;
+            border-radius: 14px;
+            padding: 28px;
+            border: 2px dashed #e2e8f0;
+        }
+
+            .floating-form-card h2 {
+                font-size: 1rem;
+                font-weight: 700;
+                color: #0f172a;
+                margin-bottom: 16px;
+            }
+
+        .modern-form .input-group {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .modern-form input,
+        .modern-form select {
+            flex: 1;
+            min-width: 160px;
+            padding: 11px 14px;
+            border-radius: 10px;
+            border: 1.5px solid #e2e8f0;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-size: 0.88rem;
+            color: #1e293b;
+            transition: border-color 0.15s;
+        }
+
+            .modern-form input:focus,
+            .modern-form select:focus {
+                outline: none;
+                border-color: #198754;
+                box-shadow: 0 0 0 3px rgba(25,135,84,0.1);
+            }
+
+            .modern-form input.input-error,
+            .modern-form select.input-error {
+                border-color: #f87171 !important;
+                background: #fff5f5 !important;
+                box-shadow: 0 0 0 3px rgba(239,68,68,0.12) !important;
+            }
+
+        .btn-submit-gradient {
+            background: #198754;
+            color: #fff;
+            border: none;
+            padding: 11px 24px;
+            border-radius: 10px;
+            font-weight: 700;
+            font-size: 0.88rem;
+            cursor: pointer;
+            transition: 0.15s;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            white-space: nowrap;
+        }
+
+            .btn-submit-gradient:hover {
+                background: #157347;
+            }
+
+        /* ERROR BOX FORM TAMBAH USER */
+        .add-err-msg {
+            display: none;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: #dc2626;
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            border-radius: 10px;
+            padding: 10px 14px;
+            margin-bottom: 14px;
+            animation: errShake 0.25s ease;
+        }
+
+            .add-err-msg.show {
+                display: flex;
+            }
+
+        /* MODAL */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(15,23,42,0.5);
+            z-index: 999;
+            justify-content: center;
+            align-items: center;
+            backdrop-filter: blur(3px);
+        }
+
+            .modal-overlay.active {
+                display: flex;
+            }
+
+        .modal-box {
+            background: #fff;
+            border-radius: 20px;
+            max-width: 95vw;
+            max-height: 90vh;
+            overflow-y: auto;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.15);
+            animation: slideUp 0.2s ease;
+        }
+
+        @@keyframes slideUp {
+            from {
+                transform: translateY(16px);
+                opacity: 0;
+            }
+
+            to {
+                transform: translateY(0);
+                opacity: 1;
+            }
+        }
+
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 20px 24px;
+            border-bottom: 1px solid #f1f5f9;
+            font-weight: 700;
+            font-size: 1rem;
+            color: #0f172a;
+        }
+
+        .modal-header-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .modal-header-icon {
+            width: 36px;
+            height: 36px;
+            background: #f8fafc;
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.1rem;
+            border: 1px solid #e2e8f0;
+        }
+
+        .modal-close {
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            border: 1px solid #e2e8f0;
+            background: #f8fafc;
+            color: #94a3b8;
+            cursor: pointer;
+            font-size: 0.82rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: 0.15s;
+        }
+
+            .modal-close:hover {
+                background: #fef2f2;
+                color: #dc2626;
+                border-color: #fecaca;
+            }
+
+        .modal-body {
+            padding: 24px;
+        }
+
+        .form-group {
+            margin-bottom: 14px;
+        }
+
+        .form-label {
+            display: block;
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: #64748b;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            margin-bottom: 6px;
+        }
+
+        .form-input {
+            width: 100%;
+            padding: 11px 14px;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 10px;
+            font-size: 0.9rem;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            color: #1e293b;
+            transition: border-color 0.15s, box-shadow 0.15s;
+        }
+
+            .form-input:focus {
+                outline: none;
+                border-color: #198754;
+                box-shadow: 0 0 0 3px rgba(25,135,84,0.1);
+            }
+
+            .form-input.input-error {
+                border-color: #f87171 !important;
+                background: #fff5f5 !important;
+                box-shadow: 0 0 0 3px rgba(239,68,68,0.12) !important;
+            }
+
+        /* Pesan error — style konsisten */
+        .reset-err-msg {
+            display: none;
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: #dc2626;
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            border-radius: 8px;
+            padding: 6px 10px;
+            margin-top: 6px;
+            animation: errShake 0.25s ease;
+        }
+
+            .reset-err-msg.show {
+                display: block;
+            }
+
+        @@keyframes errShake {
+            0% {
+                transform: translateX(0);
+            }
+
+            25% {
+                transform: translateX(-4px);
+            }
+
+            50% {
+                transform: translateX(4px);
+            }
+
+            75% {
+                transform: translateX(-4px);
+            }
+
+            100% {
+                transform: translateX(0);
+            }
+        }
+
+        .modal-actions {
+            display: flex;
+            gap: 10px;
+            margin-top: 20px;
+            padding-top: 16px;
+            border-top: 1px solid #f1f5f9;
+        }
+
+        .btn-secondary {
+            flex: 1;
+            padding: 11px;
+            border: 1.5px solid #e2e8f0;
+            border-radius: 10px;
+            background: #fff;
+            color: #64748b;
+            font-weight: 600;
+            font-size: 0.9rem;
+            cursor: pointer;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            transition: 0.15s;
+        }
+
+            .btn-secondary:hover {
+                background: #f8fafc;
+            }
+
+        .btn-primary {
+            flex: 2;
+            padding: 11px;
+            border: none;
+            border-radius: 10px;
+            background: #198754;
+            color: #fff;
+            font-weight: 700;
+            font-size: 0.9rem;
+            cursor: pointer;
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            transition: 0.15s;
+        }
+
+            .btn-primary:hover {
+                background: #157347;
+            }
+    </style>
+
+    <script>
+        function closeModal(id) {
+            document.getElementById(id).classList.remove('active');
+        }
+
+        document.querySelectorAll('.modal-overlay').forEach(o => {
+            o.addEventListener('click', e => { if (e.target === o) o.classList.remove('active'); });
+        });
+
+        function openEditUser(id, nama, role) {
+            document.getElementById('editUserId').value   = id;
+            document.getElementById('editUserNama').value = nama;
+            document.getElementById('editUserRole').value = role;
+            document.getElementById('modalEditUser').classList.add('active');
+        }
+
+        function openResetPassword(id, nama) {
+            document.getElementById('resetUserId').value   = id;
+            document.getElementById('resetUserNama').value = nama;
+            document.getElementById('newPassword').value   = '';
+            clearResetErr();
+            document.getElementById('modalResetPassword').classList.add('active');
+        }
+
+        /* Validasi form reset password */
+        function validasiResetPassword(e) {
+            const input = document.getElementById('newPassword');
+            clearResetErr();
+
+            if (!input.value.trim()) {
+                document.getElementById('errNewPassword').classList.add('show');
+                input.classList.add('input-error');
+                input.focus();
+                e.preventDefault();
+                return false;
+            }
+            return true;
+        }
+
+        function clearResetErr() {
+            document.getElementById('errNewPassword').classList.remove('show');
+            document.getElementById('newPassword').classList.remove('input-error');
+        }
+
+        /* Validasi form tambah user */
+        function validasiTambahUser(e) {
+            const nama     = document.getElementById('addNama');
+            const password = document.getElementById('addPassword');
+            const role     = document.getElementById('addRole');
+            const errBox   = document.getElementById('errTambahUser');
+
+            const kosong = [];
+            if (!nama.value.trim())     kosong.push('Nama Lengkap');
+            if (!password.value.trim()) kosong.push('Kata Sandi');
+            if (!role.value)            kosong.push('Role');
+
+            [nama, password, role].forEach(el => el.classList.remove('input-error'));
+            errBox.classList.remove('show');
+
+            if (kosong.length > 0) {
+                if (!nama.value.trim())     nama.classList.add('input-error');
+                if (!password.value.trim()) password.classList.add('input-error');
+                if (!role.value)            role.classList.add('input-error');
+
+                errBox.textContent = '❌ ' + kosong.join(', ') + ' wajib diisi!';
+                errBox.classList.add('show');
+                e.preventDefault();
+                return false;
+            }
+            return true;
+        }
+
+        function clearAddErr() {
+            const nama     = document.getElementById('addNama');
+            const password = document.getElementById('addPassword');
+            const role     = document.getElementById('addRole');
+            const errBox   = document.getElementById('errTambahUser');
+
+            if (nama.value.trim())     nama.classList.remove('input-error');
+            if (password.value.trim()) password.classList.remove('input-error');
+            if (role.value)            role.classList.remove('input-error');
+
+            if (nama.value.trim() && password.value.trim() && role.value) {
+                errBox.classList.remove('show');
+            }
+        }
+
+        const toast = document.querySelector('.toast');
+        if (toast) {
+            setTimeout(() => {
+                toast.style.transition = 'opacity 0.5s, transform 0.5s';
+                toast.style.opacity    = '0';
+                toast.style.transform  = 'translateX(120%)';
+                setTimeout(() => toast.remove(), 500);
+            }, 3000);
+        }
+    </script>
+
+</body>
+</html>

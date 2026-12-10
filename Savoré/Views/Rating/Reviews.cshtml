@@ -1,0 +1,200 @@
+﻿@using Savoré.Models
+@model IEnumerable<Review>
+
+@{
+    ViewData["Title"] = "Reviews - Savoré";
+    Layout = null;   // ← Layout dinull-kan
+
+    decimal avgRating = (decimal)(ViewBag.AverageRating ?? 0);
+    int totalReviews = ViewBag.TotalReviews ?? 0;
+    int currentPage = ViewBag.CurrentPage ?? 1;
+    int totalPages = ViewBag.TotalPages ?? 1;
+}
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>@ViewData["Title"]</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+    <style>
+        body {
+            background-color: #f8f9fa;
+        }
+
+        .star-rating {
+            color: #ffc107;
+        }
+
+        .card {
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+    </style>
+</head>
+<body>
+    <div class="container my-5">
+
+        <!-- Tombol Kembali ke Home -->
+        <div class="mb-4">
+            <a href="/" class="btn btn-secondary">
+                <i class="fas fa-arrow-left"></i> Kembali ke Home
+            </a>
+        </div>
+
+        <div class="text-center mb-5">
+            <h2 class="display-5 fw-bold">Apa Kata Pelanggan Kami</h2>
+            <p class="lead text-muted">Terima kasih atas feedback dan ulasannya ❤️</p>
+        </div>
+
+        <!-- Rating Summary -->
+        <div class="row justify-content-center mb-5">
+            <div class="col-lg-7">
+                <div class="card shadow border-0">
+                    <div class="card-body text-center p-5">
+                        <div class="d-flex justify-content-center align-items-center gap-4 mb-3">
+                            <div class="star-rating" style="font-size: 3.5rem;">
+                                @for (int i = 1; i <= 5; i++)
+                                {
+                                    if (i <= Math.Floor(avgRating))
+                                    {
+                                        <i class="fas fa-star"></i>
+                                    }
+                                    else if ((decimal)i - 0.5m <= avgRating)
+                                    {
+                                        <i class="fas fa-star-half-alt"></i>
+                                    }
+                                    else
+                                    {
+                                        <i class="far fa-star"></i>
+                                    }
+                                }
+                            </div>
+                            <div>
+                                <h1 class="display-4 fw-bold mb-0 text-warning">@avgRating</h1>
+                                <p class="text-muted">dari 5</p>
+                            </div>
+                        </div>
+                        <p class="fs-4 text-muted">Berdasarkan <strong>@totalReviews</strong> ulasan</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row">
+            <!-- Breakdown Rating -->
+            <div class="col-lg-4 mb-4">
+                <h5 class="mb-3">Rating Breakdown</h5>
+                @for (int star = 5; star >= 1; star--)
+                {
+                    int count = star switch
+                    {
+                        5 => ViewBag.FiveStar ?? 0,
+                        4 => ViewBag.FourStar ?? 0,
+                        3 => ViewBag.ThreeStar ?? 0,
+                        2 => ViewBag.TwoStar ?? 0,
+                        1 => ViewBag.OneStar ?? 0,
+                        _ => 0
+                    };
+
+                    int percentage = totalReviews > 0 ? (int)Math.Round((double)count / totalReviews * 100) : 0;
+
+                    <div class="d-flex align-items-center mb-3">
+                        <div style="min-width: 35px;">@star ★</div>
+                        <div class="flex-grow-1 mx-3">
+                            <div class="progress" style="height: 12px;">
+                                <div class="progress-bar bg-warning" style="width: @percentage%;"></div>
+                            </div>
+                        </div>
+                        <div style="min-width: 45px; text-align: right;">@count</div>
+                    </div>
+                }
+            </div>
+
+            <!-- Daftar Review -->
+            <div class="col-lg-8">
+                <h5 class="mb-3">Semua Ulasan (@totalReviews)</h5>
+
+                @if (Model != null && Model.Any())
+                {
+                    @foreach (var review in Model)
+                    {
+                        <div class="card mb-3">
+                            <div class="card-body">
+                                <div class="d-flex justify-content-between align-items-start">
+                                    <div>
+                                        <strong>@review.NamaGuest</strong>
+                                        <small class="text-muted d-block">
+                                            @review.CreatedAt.ToString("dd MMMM yyyy HH:mm")
+                                        </small>
+                                    </div>
+                                    <div class="text-warning">
+                                        @for (int i = 1; i <= 5; i++)
+                                        {
+                                            if (i <= review.Rating)
+                                            {
+                                                <i class="fas fa-star"></i>
+                                            }
+                                            else
+                                            {
+                                                <i class="far fa-star"></i>
+                                            }
+                                        }
+                                    </div>
+                                </div>
+
+                                @if (!string.IsNullOrWhiteSpace(review.Komentar))
+                                {
+                                    <hr class="my-3">
+                                    <p class="mb-0 fst-italic">"@review.Komentar"</p>
+                                }
+                                else
+                                {
+                                    <p class="text-muted fst-italic mt-3">Tidak ada komentar</p>
+                                }
+                            </div>
+                        </div>
+                    }
+                }
+                else
+                {
+                    <div class="alert alert-info text-center py-5">
+                        <h5>Belum ada ulasan saat ini</h5>
+                        <p>Jadilah yang pertama memberikan rating dan ulasan!</p>
+                    </div>
+                }
+
+                <!-- Pagination -->
+                @if (totalPages > 1)
+                {
+                    <nav aria-label="Review pagination" class="mt-4">
+                        <ul class="pagination justify-content-center">
+                            @if (currentPage > 1)
+                            {
+                                <li class="page-item">
+                                    <a class="page-link" asp-action="Reviews" asp-route-page="@(currentPage - 1)">Sebelumnya</a>
+                                </li>
+                            }
+                            @for (int i = 1; i <= totalPages; i++)
+                            {
+                                <li class="page-item @(i == currentPage ? "active" : "")">
+                                    <a class="page-link" asp-action="Reviews" asp-route-page="@i">@i</a>
+                                </li>
+                            }
+                            @if (currentPage < totalPages)
+                            {
+                                <li class="page-item">
+                                    <a class="page-link" asp-action="Reviews" asp-route-page="@(currentPage + 1)">Berikutnya</a>
+                                </li>
+                            }
+                        </ul>
+                    </nav>
+                }
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
